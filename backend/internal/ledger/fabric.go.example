@@ -1,0 +1,140 @@
+//go:build fabric
+
+// UNVERIFIED REFERENCE SKELETON for FabricLedgerAdapter. It has NOT been compiled or run:
+// the build environment could not fetch Fabric/gRPC modules, and no DRUNIX environment was available.
+// It follows the documented Hyperledger Fabric Gateway client (github.com/hyperledger/fabric-gateway)
+// Evaluate / Endorse / Submit / Status pattern. Anything marked DRUNIX-CHECK must be confirmed against
+// the actual DRUNIX repository or deployment (identity provisioning, channel/chaincode names, TLS,
+// endorsement-policy discovery, private-data collection config, gateway endpoint).
+//
+// To activate: rename to fabric.go, add `require github.com/hyperledger/fabric-gateway` and
+// `google.golang.org/grpc` to go.mod, delete fabric_stub.go's NewFabric, implement the remaining
+// Ledger methods the same way as the two examples below (each maps 1:1 to a chaincode function),
+// and build with `-tags fabric`.
+package ledger
+
+import (
+	"context"
+	"crypto/x509"
+	"encoding/json"
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/hyperledger/fabric-gateway/pkg/client"
+	"github.com/hyperledger/fabric-gateway/pkg/identity"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
+
+	"github.com/pledgerail/backend/internal/shared"
+)
+
+type FabricConfig struct {
+	PeerEndpoint, MSPID, Channel, Chaincode, CertPath, KeyPath, TLSCertPath string
+}
+
+type FabricLedgerAdapter struct {
+	gw       *client.Gateway
+	contract *client.Contract
+}
+
+// NewFabricAdapter connects through the Fabric Gateway service of a peer. DRUNIX-CHECK: whether the
+// DRUNIX peers expose the standard Gateway API, and how per-organisation identities are issued.
+func NewFabricAdapter(c FabricConfig) (*FabricLedgerAdapter, error) {
+	certPEM, err := os.ReadFile(c.CertPath)
+	if err != nil {
+		return nil, err
+	}
+	cert, err := identity.CertificateFromPEM(certPEM)
+	if err != nil {
+		return nil, err
+	}
+	id, err := identity.NewX509Identity(c.MSPID, cert)
+	if err != nil {
+		return nil, err
+	}
+	keyPEM, err := os.ReadFile(c.KeyPath)
+	if err != nil {
+		return nil, err
+	}
+	pk, err := identity.PrivateKeyFromPEM(keyPEM)
+	if err != nil {
+		return nil, err
+	}
+	sign, err := identity.NewPrivateKeySign(pk)
+	if err != nil {
+		return nil, err
+	}
+	tlsPEM, err := os.ReadFile(c.TLSCertPath)
+	if err != nil {
+		return nil, err
+	}
+	tlsCert, err := identity.CertificateFromPEM(tlsPEM)
+	if err != nil {
+		return nil, err
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(tlsCert)
+	conn, err := grpc.NewClient(c.PeerEndpoint, grpc.WithTransportCredentials(credentials.NewClientTLSFromCert(pool, "")))
+	if err != nil {
+		return nil, err
+	}
+	gw, err := client.Connect(id, client.WithSign(sign), client.WithClientConnection(conn),
+		client.WithEvaluateTimeout(5*time.Second), client.WithEndorseTimeout(15*time.Second),
+		client.WithSubmitTimeout(5*time.Second), client.WithCommitStatusTimeout(60*time.Second))
+	if err != nil {
+		return nil, err
+	}
+	return &FabricLedgerAdapter{gw: gw, contract: gw.GetNetwork(c.Channel).GetContract(c.Chaincode)}, nil
+}
+
+// submit separates endorsement, submission and commit so callers can report each state.
+// Contract names (e.g. "PledgeContract:CreatePledge") depend on how the chaincode is packaged. DRUNIX-CHECK.
+func (f *FabricLedgerAdapter) submit(ctx context.Context, fn string, args ...string) ([]byte, TxResult, error) {
+	res := TxResult{Operation: fn, Status: TxSubmitted, Timestamp: time.Now().UTC()}
+	proposal, err := f.contract.NewProposal(fn, client.WithArguments(args...))
+	if err != nil {
+		res.Status = TxFailed
+		return nil, res, err
+	}
+	tx, err := proposal.Endorse() // endorsement against the chaincode's endorsement policy
+	if err != nil {
+		res.Status, res.Message = TxFailed, err.Error()
+		return nil, res, mapFabricErr(err)
+	}
+	res.TxID, res.Status = tx.TransactionID(), TxEndorsed
+	commit, err := tx.Submit()
+	if err != nil {
+		res.Status, res.Message = TxFailed, err.Error()
+		return nil, res, mapFabricErr(err)
+	}
+	st, err := commit.StatusWithContext(ctx)
+	if err != nil || !st.Successful {
+		res.Status = TxFailed
+		return nil, res, fmt.Errorf("transaction %s did not commit", res.TxID)
+	}
+	res.Status = TxCommitted
+	return tx.Result(), res, nil
+}
+
+func mapFabricErr(err error) error { return shared.Unprocessable(err.Error()) } // map chaincode error text to AppError codes
+
+// Example operation: the remaining methods follow the same shape. DRUNIX-CHECK: private-data
+// (transient) arguments for borrower identity/holdings are NOT shown here and need the collection config.
+func (f *FabricLedgerAdapter) CreatePledge(ctx context.Context, c Caller, p PledgeRecord) (TxResult, error) {
+	b, _ := json.Marshal(p)
+	_, tx, err := f.submit(ctx, "PledgeContract:CreatePledge", string(b))
+	return tx, err
+}
+
+func (f *FabricLedgerAdapter) GetPledge(ctx context.Context, id string) (PledgeRecord, error) {
+	out, err := f.contract.EvaluateTransaction("PledgeContract:GetPledge", id)
+	var p PledgeRecord
+	if err != nil {
+		return p, err
+	}
+	return p, json.Unmarshal(out, &p)
+}
+
+// NOTE: The Caller argument is not used here because the Gateway identity is fixed per connection.
+// A multi-organisation deployment needs one gateway connection per acting organisation. DRUNIX-CHECK.

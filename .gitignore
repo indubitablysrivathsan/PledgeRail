@@ -1,0 +1,12 @@
+.env
+*.pem
+*.key
+node_modules/
+dist/
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv/
+coverage/
+*.exe
+/backend/api

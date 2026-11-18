@@ -1,0 +1,1 @@
+Routing is declared in `src/app/App.tsx` (React Router v6). Role-based navigation lives in the `NAV` map; `RoleRoute` guards borrower/lender pages client-side. The backend enforces RBAC independently.

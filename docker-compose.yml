@@ -1,0 +1,82 @@
+name: pledgerail
+
+services:
+  yugabyte:
+    image: ${YUGABYTE_IMAGE:-yugabytedb/yugabyte:2024.2.4.0-b89}
+    command: ["bin/yugabyted", "start", "--background=false", "--ui=false"]
+    ports: ["5433:5433"]
+    volumes: ["yb-data:/root/var"]
+    healthcheck:
+      test: ["CMD-SHELL", "bin/ysqlsh -h $$(hostname) -c 'select 1' >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+
+  keydb:
+    image: ${KEYDB_IMAGE:-eqalpha/keydb:x86_64_v6.3.4}
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "keydb-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  migrate:
+    build: ./backend
+    command: ["migrate"]
+    environment: &backend-env
+      STORE_MODE: postgres
+      DATABASE_URL: ${DATABASE_URL:-postgres://yugabyte:yugabyte@yugabyte:5433/yugabyte?sslmode=disable}
+      KEYDB_URL: ${KEYDB_URL:-redis://keydb:6379}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      RISK_ENGINE_URL: ${RISK_ENGINE_URL:-http://risk-engine:8000}
+      RISK_ENGINE_SECRET: ${RISK_ENGINE_SECRET:?set RISK_ENGINE_SECRET in .env}
+      LEDGER_ADAPTER_MODE: ${LEDGER_ADAPTER_MODE:-mock}
+      DEMO_PRICE_SIGNING_KEY: ${DEMO_PRICE_SIGNING_KEY:-}
+      SEED_ON_START: ${SEED_ON_START:-false}
+      AUTO_REVALUE_ON_PRICE: ${AUTO_REVALUE_ON_PRICE:-true}
+      MARGIN_WATCH_BPS: ${MARGIN_WATCH_BPS:-4600}
+      MARGIN_CALL_BPS: ${MARGIN_CALL_BPS:-5200}
+      MARGIN_LIQUIDATION_BPS: ${MARGIN_LIQUIDATION_BPS:-6000}
+      MARGIN_SAFE_BPS: ${MARGIN_SAFE_BPS:-4000}
+      CURE_WINDOW_HOURS: ${CURE_WINDOW_HOURS:-48}
+    depends_on:
+      yugabyte: { condition: service_healthy }
+
+  backend:
+    build: ./backend
+    command: ["serve"]
+    environment: *backend-env
+    ports: ["${BACKEND_PORT:-8080}:8080"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      keydb: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/ready || exit 1"]
+      interval: 10s
+      retries: 10
+
+  risk-engine:
+    build: ./risk-engine
+    environment:
+      BACKEND_URL: ${BACKEND_URL:-http://backend:8080}
+      RISK_ENGINE_SECRET: ${RISK_ENGINE_SECRET:?set RISK_ENGINE_SECRET in .env}
+      SUBMIT_MAX_ATTEMPTS: ${SUBMIT_MAX_ATTEMPTS:-4}
+      SUBMIT_BACKOFF_SECONDS: ${SUBMIT_BACKOFF_SECONDS:-0.5}
+      MARGIN_WATCH_BPS: ${MARGIN_WATCH_BPS:-4600}
+      MAX_PRICE_AGE_HOURS: ${MAX_PRICE_AGE_HOURS:-24}
+    ports: ["8000:8000"]
+    depends_on:
+      backend: { condition: service_healthy }
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8080}
+    ports: ["5173:80"]
+    depends_on: [backend]
+
+volumes:
+  yb-data:

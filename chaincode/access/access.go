@@ -1,0 +1,106 @@
+// Package access defines the chaincode state/identity interface and role checks.
+// In a real deployment Stub is implemented by an adapter over the Fabric contract API
+// (ctx.GetStub() and the client identity MSP ID); see ../README.md. MemStub is for tests.
+package access
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/pledgerail/chaincode/models"
+)
+
+type Stub interface {
+	GetState(key string) ([]byte, error)
+	PutState(key string, v []byte) error
+	GetStateByPrefix(prefix string) ([]string, error)
+	TxTime() time.Time
+	CallerOrg() string // organisation (MSP) identity of the invoker
+}
+
+var (
+	ErrUnauthorized = errors.New("unauthorized")
+	ErrNotFound     = errors.New("not found")
+	ErrInvalid      = errors.New("invalid")
+	ErrConflict     = errors.New("conflict")
+)
+
+func Get[T any](s Stub, key string) (*T, error) {
+	b, err := s.GetState(key)
+	if err != nil {
+		return nil, err
+	}
+	if b == nil {
+		return nil, fmt.Errorf("%w: %s", ErrNotFound, key)
+	}
+	var v T
+	return &v, json.Unmarshal(b, &v)
+}
+
+func Put(s Stub, key string, v any) error {
+	b, _ := json.Marshal(v)
+	return s.PutState(key, b)
+}
+
+// Caller returns the invoking org and requires its registered type.
+func Caller(s Stub, want string) (string, error) {
+	id := s.CallerOrg()
+	o, err := Get[models.Org](s, models.Key("org", id))
+	if err != nil || o.Type != want {
+		return "", fmt.Errorf("%w: %s requires %s identity", ErrUnauthorized, id, want)
+	}
+	return id, nil
+}
+
+// MemStub is an in-memory Stub.
+type MemStub struct {
+	Data map[string][]byte
+	Org  string
+	Now  time.Time
+}
+
+func NewMemStub() *MemStub                           { return &MemStub{Data: map[string][]byte{}, Now: time.Now()} }
+func (m *MemStub) GetState(k string) ([]byte, error) { return m.Data[k], nil }
+func (m *MemStub) PutState(k string, v []byte) error { m.Data[k] = v; return nil }
+func (m *MemStub) TxTime() time.Time                 { return m.Now }
+func (m *MemStub) CallerOrg() string                 { return m.Org }
+func (m *MemStub) GetStateByPrefix(p string) ([]string, error) {
+	var ks []string
+	for k := range m.Data {
+		if strings.HasPrefix(k, p) {
+			ks = append(ks, k)
+		}
+	}
+	sort.Strings(ks)
+	return ks, nil
+}
+func (m *MemStub) As(org string) *MemStub { m.Org = org; return m }
+
+// Loader adapts a Stub to models.Reader.
+type Loader struct{ S Stub }
+
+func (l Loader) Load(kind, id string, out any) error {
+	b, err := l.S.GetState(models.Key(kind, id))
+	if err != nil {
+		return err
+	}
+	if b == nil {
+		return ErrNotFound
+	}
+	return json.Unmarshal(b, out)
+}
+
+// RegisterOrg records an organisation's type. Only the first registration of an ID is
+// permitted without an existing NETWORK_OPERATOR caller (bootstrap); afterwards only operators.
+func RegisterOrg(s Stub, o models.Org) error {
+	if b, _ := s.GetState(models.Key("org", s.CallerOrg())); b != nil {
+		if _, err := Caller(s, "NETWORK_OPERATOR"); err != nil {
+			return err
+		}
+	}
+	return Put(s, models.Key("org", o.ID), o)
+}

@@ -1,0 +1,1121 @@
+openapi: 3.0.3
+info:
+  title: PledgeRail Backend API
+  version: 0.1.0
+  description: Money = integer paise; units = micro-units (1e-6); price = 1/10_000
+    INR per unit; rates = basis points. List endpoints accept `page` and `page_size`.
+paths:
+  /api/v1/auth/login:
+    post:
+      summary: POST /api/v1/auth/login
+      description: 'Allowed roles: public / see description.'
+      parameters: []
+      security: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/auth/me:
+    get:
+      summary: GET /api/v1/auth/me
+      description: 'Allowed roles: any authenticated.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/auth/register:
+    post:
+      summary: POST /api/v1/auth/register
+      description: 'Allowed roles: public / see description.'
+      parameters: []
+      security: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/borrower/assets:
+    get:
+      summary: GET /api/v1/borrower/assets
+      description: 'Allowed roles: BORROWER.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/borrower/collateral:
+    get:
+      summary: GET /api/v1/borrower/collateral
+      description: 'Allowed roles: BORROWER.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/borrower/credit-lines:
+    get:
+      summary: GET /api/v1/borrower/credit-lines
+      description: 'Allowed roles: BORROWER.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/borrower/dashboard:
+    get:
+      summary: GET /api/v1/borrower/dashboard
+      description: 'Allowed roles: BORROWER.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/borrower/notifications:
+    get:
+      summary: GET /api/v1/borrower/notifications
+      description: 'Allowed roles: BORROWER.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/borrower/transactions:
+    get:
+      summary: GET /api/v1/borrower/transactions
+      description: 'Allowed roles: BORROWER.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/credit-lines:
+    post:
+      summary: POST /api/v1/credit-lines
+      description: 'Allowed roles: LENDER.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    get:
+      summary: GET /api/v1/credit-lines
+      description: 'Allowed roles: Borrower, Lender, Admin.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/credit-lines/{id}:
+    get:
+      summary: GET /api/v1/credit-lines/{id}
+      description: 'Allowed roles: Borrower, Lender, Admin.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/credit-lines/{id}/activate:
+    post:
+      summary: POST /api/v1/credit-lines/{id}/activate
+      description: 'Allowed roles: LENDER.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/credit-lines/{id}/freeze:
+    post:
+      summary: POST /api/v1/credit-lines/{id}/freeze
+      description: 'Allowed roles: LENDER.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/credit-lines/{id}/repay:
+    post:
+      summary: POST /api/v1/credit-lines/{id}/repay
+      description: 'Allowed roles: BORROWER.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/custodian/positions:
+    get:
+      summary: GET /api/v1/custodian/positions
+      description: 'Allowed roles: CUSTODIAN.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/lender/credit-lines:
+    get:
+      summary: GET /api/v1/lender/credit-lines
+      description: 'Allowed roles: LENDER, ADMIN.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/lender/dashboard:
+    get:
+      summary: GET /api/v1/lender/dashboard
+      description: 'Allowed roles: LENDER, ADMIN.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/lender/exposures:
+    get:
+      summary: GET /api/v1/lender/exposures
+      description: 'Allowed roles: LENDER, ADMIN.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/lender/margin-events:
+    get:
+      summary: GET /api/v1/lender/margin-events
+      description: 'Allowed roles: LENDER, ADMIN.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/lender/risk-summary:
+    get:
+      summary: GET /api/v1/lender/risk-summary
+      description: 'Allowed roles: LENDER, ADMIN.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/lenders:
+    get:
+      summary: GET /api/v1/lenders
+      description: 'Allowed roles: any authenticated.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/liquidations:
+    get:
+      summary: GET /api/v1/liquidations
+      description: 'Allowed roles: BORROWER, LENDER, CUSTODIAN, ADMIN.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/liquidations/{id}/approve:
+    post:
+      summary: POST /api/v1/liquidations/{id}/approve
+      description: 'Allowed roles: Lender, Custodian.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/liquidations/{id}/custodian-confirm:
+    post:
+      summary: POST /api/v1/liquidations/{id}/custodian-confirm
+      description: 'Allowed roles: CUSTODIAN.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/liquidations/{id}/execute:
+    post:
+      summary: POST /api/v1/liquidations/{id}/execute
+      description: 'Allowed roles: LENDER.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/margin/events:
+    get:
+      summary: GET /api/v1/margin/events
+      description: 'Allowed roles: BORROWER, LENDER, ADMIN.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/margin/events/{id}:
+    get:
+      summary: GET /api/v1/margin/events/{id}
+      description: 'Allowed roles: BORROWER, LENDER, ADMIN.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/margin/exposures:
+    get:
+      summary: GET /api/v1/margin/exposures
+      description: 'Allowed roles: public / see description. `/margin/revalue` also
+        accepts the risk engine via `X-Risk-Engine-Key`; `/margin/exposures` accepts
+        only that key.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/margin/revalue:
+    post:
+      summary: POST /api/v1/margin/revalue
+      description: 'Allowed roles: public / see description. `/margin/revalue` also
+        accepts the risk engine via `X-Risk-Engine-Key`; `/margin/exposures` accepts
+        only that key.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/margin/{creditLineId}/add-collateral:
+    post:
+      summary: POST /api/v1/margin/{creditLineId}/add-collateral
+      description: 'Allowed roles: BORROWER.'
+      parameters:
+      - name: creditLineId
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/margin/{creditLineId}/cure:
+    post:
+      summary: POST /api/v1/margin/{creditLineId}/cure
+      description: 'Allowed roles: BORROWER.'
+      parameters:
+      - name: creditLineId
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/payments:
+    post:
+      summary: POST /api/v1/payments
+      description: 'Allowed roles: BORROWER.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    get:
+      summary: GET /api/v1/payments
+      description: 'Allowed roles: Borrower, Admin.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/payments/{id}:
+    get:
+      summary: GET /api/v1/payments/{id}
+      description: 'Allowed roles: Borrower, Admin.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/pledges:
+    post:
+      summary: POST /api/v1/pledges
+      description: 'Allowed roles: BORROWER.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    get:
+      summary: GET /api/v1/pledges
+      description: 'Allowed roles: Borrower, Custodian, Lender, Admin.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/pledges/preview:
+    post:
+      summary: POST /api/v1/pledges/preview
+      description: 'Allowed roles: BORROWER.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/pledges/{id}:
+    get:
+      summary: GET /api/v1/pledges/{id}
+      description: 'Allowed roles: Borrower, Custodian, Lender, Admin.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/pledges/{id}/custodian-approve:
+    post:
+      summary: POST /api/v1/pledges/{id}/custodian-approve
+      description: 'Allowed roles: CUSTODIAN.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/pledges/{id}/release:
+    post:
+      summary: POST /api/v1/pledges/{id}/release
+      description: 'Allowed roles: Borrower, Custodian.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/portability:
+    post:
+      summary: POST /api/v1/portability
+      description: 'Allowed roles: BORROWER.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    get:
+      summary: GET /api/v1/portability
+      description: 'Allowed roles: BORROWER, LENDER, CUSTODIAN, ADMIN.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/portability/{id}/approve:
+    post:
+      summary: POST /api/v1/portability/{id}/approve
+      description: 'Allowed roles: Lender, Custodian.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/portability/{id}/complete:
+    post:
+      summary: POST /api/v1/portability/{id}/complete
+      description: 'Allowed roles: Borrower, Lender, Admin.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/prices:
+    post:
+      summary: POST /api/v1/prices
+      description: 'Allowed roles: PricePublisher.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    get:
+      summary: GET /api/v1/prices
+      description: 'Allowed roles: any authenticated.'
+      parameters: []
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/prices/{assetId}/history:
+    get:
+      summary: GET /api/v1/prices/{assetId}/history
+      description: 'Allowed roles: any authenticated.'
+      parameters:
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          type: string
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /health:
+    get:
+      summary: GET /health
+      description: 'Allowed roles: public / see description.'
+      parameters: []
+      security: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /ready:
+    get:
+      summary: GET /ready
+      description: 'Allowed roles: public / see description.'
+      parameters: []
+      security: []
+      responses:
+        '200':
+          description: Success envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        4XX:
+          description: Error envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Envelope:
+      type: object
+      properties:
+        data: {}
+        meta:
+          type: object
+          properties:
+            page:
+              type: integer
+            page_size:
+              type: integer
+            total:
+              type: integer
+        request_id:
+          type: string
+    ErrorEnvelope:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+        request_id:
+          type: string
