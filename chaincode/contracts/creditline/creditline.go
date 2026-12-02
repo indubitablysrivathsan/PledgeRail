@@ -113,6 +113,14 @@ func (c Contract) RecordDrawdown(s access.Stub, id, key string, amount int64) (*
 	if l.Status != "ACTIVE" {
 		return nil, fmt.Errorf("%w: line is %s", access.ErrConflict, l.Status)
 	}
+	// Recompute from the latest prices before checking the limit. Without this the
+	// check used the amount stored at the last revaluation, so after a price fall a
+	// payment still cleared against the old limit until someone revalued the line.
+	// Now one price transaction re-limits every line that pledges that asset.
+	_ = models.Valuate(access.Loader{S: s}, l, c.rp(), s.TxTime(), true)
+	if models.Rank(l.Margin) >= models.Rank(models.Call) {
+		return nil, fmt.Errorf("%w: line is in %s", access.ErrConflict, l.Margin)
+	}
 	if amount > l.Available {
 		return nil, fmt.Errorf("%w: exceeds available drawing power", access.ErrInvalid)
 	}

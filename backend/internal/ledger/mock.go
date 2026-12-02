@@ -372,6 +372,12 @@ func (m *MockLedgerAdapter) RecordDrawdown(_ context.Context, c Caller, id, key 
 		if l.Status != shared.LineActive {
 			return shared.Conflict("credit line is " + string(l.Status))
 		}
+		// Recompute from the latest prices first, as the chaincode does, so a price
+		// fall limits payments immediately rather than after the next revaluation.
+		m.recompute(l)
+		if l.Margin.Rank() >= shared.MarginCall.Rank() {
+			return shared.Conflict("credit line is in " + string(l.Margin))
+		}
 		if amount > l.Available {
 			return shared.Unprocessable("amount exceeds available drawing power")
 		}

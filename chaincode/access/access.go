@@ -46,11 +46,24 @@ func Put(s Stub, key string, v any) error {
 	return s.PutState(key, b)
 }
 
-// Caller returns the invoking org and requires its registered type.
+// HasRole reports whether an organisation's registered type includes want.
+// Type may hold several comma-separated roles (for example
+// "CUSTODIAN,PRICE_PUBLISHER,NETWORK_OPERATOR"), so a two-organisation network
+// can still play every role.
+func HasRole(o models.Org, want string) bool {
+	for _, r := range strings.Split(o.Type, ",") {
+		if strings.TrimSpace(r) == want {
+			return true
+		}
+	}
+	return false
+}
+
+// Caller returns the invoking org and requires that it holds the wanted role.
 func Caller(s Stub, want string) (string, error) {
 	id := s.CallerOrg()
 	o, err := Get[models.Org](s, models.Key("org", id))
-	if err != nil || o.Type != want {
+	if err != nil || !HasRole(*o, want) {
 		return "", fmt.Errorf("%w: %s requires %s identity", ErrUnauthorized, id, want)
 	}
 	return id, nil
@@ -94,13 +107,45 @@ func (l Loader) Load(kind, id string, out any) error {
 	return json.Unmarshal(b, out)
 }
 
-// RegisterOrg records an organisation's type. Only the first registration of an ID is
-// permitted without an existing NETWORK_OPERATOR caller (bootstrap); afterwards only operators.
-func RegisterOrg(s Stub, o models.Org) error {
-	if b, _ := s.GetState(models.Key("org", s.CallerOrg())); b != nil {
-		if _, err := Caller(s, "NETWORK_OPERATOR"); err != nil {
+const bootstrapKey = "meta:bootstrapped"
+
+// Bootstrap registers the founding organisations. It runs once, when the ledger
+// has no organisations yet; every later change goes through RegisterOrg.
+// At least one founding organisation must hold the NETWORK_OPERATOR role.
+func Bootstrap(s Stub, orgs []models.Org) error {
+	if b, _ := s.GetState(bootstrapKey); b != nil {
+		return fmt.Errorf("%w: ledger already bootstrapped", ErrConflict)
+	}
+	op := false
+	for _, o := range orgs {
+		if o.ID == "" || o.Type == "" {
+			return fmt.Errorf("%w: organisation id and type required", ErrInvalid)
+		}
+		op = op || HasRole(o, "NETWORK_OPERATOR")
+	}
+	if !op {
+		return fmt.Errorf("%w: one founding organisation must be NETWORK_OPERATOR", ErrInvalid)
+	}
+	for _, o := range orgs {
+		if err := Put(s, models.Key("org", o.ID), o); err != nil {
 			return err
 		}
+	}
+	return s.PutState(bootstrapKey, []byte("1"))
+}
+
+// RegisterOrg adds or changes an organisation. Only a NETWORK_OPERATOR may call it,
+// and only after Bootstrap. (The earlier version let any unregistered caller
+// register itself, with any role, and then re-label other organisations.)
+func RegisterOrg(s Stub, o models.Org) error {
+	if b, _ := s.GetState(bootstrapKey); b == nil {
+		return fmt.Errorf("%w: call Bootstrap first", ErrInvalid)
+	}
+	if _, err := Caller(s, "NETWORK_OPERATOR"); err != nil {
+		return err
+	}
+	if o.ID == "" || o.Type == "" {
+		return fmt.Errorf("%w: organisation id and type required", ErrInvalid)
 	}
 	return Put(s, models.Key("org", o.ID), o)
 }

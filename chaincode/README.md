@@ -5,7 +5,10 @@ Separate Go module (`github.com/pledgerail/chaincode`), stdlib only. Six contrac
 
 ## Design
 - Contracts take an `access.Stub` (GetState/PutState/prefix scan/tx time/caller organisation). `access.MemStub` is used in tests.
-- **Fabric wiring is not included.** To deploy, add `fabric-contract-api-go` (or `fabric-chaincode-go`), wrap each contract method as a transaction function and implement `access.Stub` over `ctx.GetStub()` with the caller's MSP ID from `ctx.GetClientIdentity()`. This was not done because the Fabric modules could not be fetched in the build environment and DRUNIX specifics are unverified.
+- **Runs on DRUNIX.** `main.go` exposes every contract as one Fabric contract (`fabric-contract-api-go` v1), and `stub.go` implements `access.Stub` over the transaction context. The caller's organisation is its MSP ID. Deploy from the DRUNIX test network with `./network.sh deployCC -ccn pledgerail -ccp <repo>/chaincode -ccl go`, then call `InitLedger` once. `go.mod` targets Go 1.20 so the peer's Go build image can compile it.
+- **Roles.** An organisation's `type` may hold several comma-separated roles, for example `CUSTODIAN,PRICE_PUBLISHER,NETWORK_OPERATOR`, so the stock two-organisation network can play every role. `InitLedger` registers the founding organisations once; after that only a `NETWORK_OPERATOR` can register or change one.
+- **Payments use live limits.** `RecordDrawdown` recomputes drawing power from the latest prices before checking, so one price transaction re-limits every line. A price older than `models.MaxPriceAge` blocks new spending but does not by itself trigger a margin call.
+- **Demo.** `../network/demo/priya-on-drunix.sh` runs the pledge, payment, crash and cure on the test network. `tools/signprice` signs price attestations for it.
 - Organisations are registered on-ledger with a type (`access.RegisterOrg`); every method checks the caller's registered type and, where relevant, that it is the specific lender/custodian of the entity.
 - Fabric's `GetState` does not see a transaction's own writes; code that revalues after mutating a pledge uses `models.OverlayReader` to avoid that trap.
 - Double encumbrance: the holding's `ReservedUnits` is read and written in one transaction, so concurrent pledges conflict through MVCC at commit.
