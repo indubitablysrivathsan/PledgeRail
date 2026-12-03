@@ -176,9 +176,13 @@ func (s *Server) routes() {
 	})
 	s.route("POST /api/v1/credit-lines/{id}/repay", borrowerR, func(r *http.Request, a shared.Actor) (int, any, any, error) {
 		var b struct {
-			Amount int64 `json:"amount"`
+			ID     string `json:"id"`
+			Amount int64  `json:"amount"`
 		}
 		if err := decode(r, &b); err != nil {
+			return 0, nil, nil, err
+		}
+		if err := bodyIDMatchesPath(r, "id", b.ID); err != nil {
 			return 0, nil, nil, err
 		}
 		l, ev, err := app.Lines.Repay(r.Context(), a, r.PathValue("id"), b.Amount)
@@ -242,18 +246,28 @@ func (s *Server) routes() {
 		write(w, r, 200, v, nil)
 	})
 	s.route("POST /api/v1/margin/{creditLineId}/cure", borrowerR, func(r *http.Request, a shared.Actor) (int, any, any, error) {
-		var b margin.CureRequest
+		var b struct {
+			ID string `json:"id"`
+			margin.CureRequest
+		}
 		if err := decode(r, &b); err != nil {
 			return 0, nil, nil, err
 		}
-		v, err := app.Margin.Cure(r.Context(), a, r.PathValue("creditLineId"), b)
+		if err := bodyIDMatchesPath(r, "creditLineId", b.ID); err != nil {
+			return 0, nil, nil, err
+		}
+		v, err := app.Margin.Cure(r.Context(), a, r.PathValue("creditLineId"), b.CureRequest)
 		return 200, v, nil, err
 	})
 	s.route("POST /api/v1/margin/{creditLineId}/add-collateral", borrowerR, func(r *http.Request, a shared.Actor) (int, any, any, error) {
 		var b struct {
+			ID       string `json:"id"`
 			PledgeID string `json:"pledge_id"`
 		}
 		if err := decode(r, &b); err != nil {
+			return 0, nil, nil, err
+		}
+		if err := bodyIDMatchesPath(r, "creditLineId", b.ID); err != nil {
 			return 0, nil, nil, err
 		}
 		v, err := app.Margin.Cure(r.Context(), a, r.PathValue("creditLineId"), margin.CureRequest{Method: "ADD_COLLATERAL", PledgeID: b.PledgeID})
@@ -279,9 +293,13 @@ func (s *Server) routes() {
 	})
 	s.route("POST /api/v1/liquidations/{id}/custodian-confirm", custR, func(r *http.Request, a shared.Actor) (int, any, any, error) {
 		var b struct {
-			ProceedsAmount int64 `json:"proceeds_amount"`
+			ID             string `json:"id"`
+			ProceedsAmount int64  `json:"proceeds_amount"`
 		}
 		if err := decode(r, &b); err != nil {
+			return 0, nil, nil, err
+		}
+		if err := bodyIDMatchesPath(r, "id", b.ID); err != nil {
 			return 0, nil, nil, err
 		}
 		v, err := app.Liq.CustodianConfirm(r.Context(), a, r.PathValue("id"), b.ProceedsAmount)

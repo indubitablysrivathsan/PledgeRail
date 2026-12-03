@@ -103,6 +103,17 @@ func decode(r *http.Request, v any) error {
 	return nil
 }
 
+// bodyIDMatchesPath accepts an optional "id" in a request body that repeats the ID in the URL
+// (the web client sends {id, ...} for actions on one record). Bodies are decoded with unknown
+// fields disallowed, so routes that take a body declare the field and check it here: a
+// different ID is refused, never silently ignored.
+func bodyIDMatchesPath(r *http.Request, param, bodyID string) error {
+	if bodyID != "" && bodyID != r.PathValue(param) {
+		return shared.BadRequest("id in the request body does not match the URL")
+	}
+	return nil
+}
+
 type handler func(r *http.Request, a shared.Actor) (status int, data any, meta any, err error)
 
 func (s *Server) route(pattern string, roles []shared.Role, h handler) {

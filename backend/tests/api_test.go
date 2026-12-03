@@ -107,6 +107,37 @@ func TestAuthAndRBAC(t *testing.T) {
 	}
 }
 
+// The web client repeats the record ID in the body ({id, amount}); routes decode bodies with
+// unknown fields disallowed, so they must accept a matching id and refuse a different one.
+func TestBodyIDMustMatchPath(t *testing.T) {
+	app, _ := testApp(t)
+	c := client{t, server.New(app)}
+	bt, ct := c.login("borrower1@demo.pledgerail"), c.login("custodian@demo.pledgerail")
+	l := lineFor(t, app, "borrower1@demo.pledgerail")
+	if code, out := c.do("POST", "/api/v1/credit-lines/"+l.ID+"/repay", bt, map[string]any{"id": l.ID, "amount": 10000}); code != 200 {
+		t.Fatalf("repay with matching id in body: %d %v", code, out)
+	}
+	if code, _ := c.do("POST", "/api/v1/credit-lines/"+l.ID+"/repay", bt, map[string]any{"amount": 10000}); code != 200 {
+		t.Fatalf("repay without id in body: %d", code)
+	}
+	cases := []struct{ path, token string }{
+		{"/api/v1/credit-lines/" + l.ID + "/repay", bt},
+		{"/api/v1/margin/" + l.ID + "/cure", bt},
+		{"/api/v1/margin/" + l.ID + "/add-collateral", bt},
+		{"/api/v1/liquidations/some-liquidation/custodian-confirm", ct},
+	}
+	for _, tc := range cases {
+		if code, out := c.do("POST", tc.path, tc.token, map[string]any{"id": "a-different-id"}); code != 400 {
+			t.Fatalf("%s with a different id in body: want 400, got %d %v", tc.path, code, out)
+		}
+	}
+	code, out := c.do("POST", "/api/v1/margin/"+l.ID+"/cure", bt, map[string]any{"id": l.ID, "method": "REPAY", "amount": 10000})
+	errBody, _ := out["error"].(map[string]any)
+	if msg, _ := errBody["message"].(string); code == 400 && strings.Contains(msg, "unknown field") {
+		t.Fatalf("cure with matching id in body was refused as an unknown field: %v", out)
+	}
+}
+
 func TestSupervisorViewsAreAdminOnly(t *testing.T) {
 	app, _ := testApp(t)
 	c := client{t, server.New(app)}
