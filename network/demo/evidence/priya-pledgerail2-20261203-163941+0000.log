@@ -1,0 +1,169 @@
+Run: 20261203-163941+0000  host: homeserver
+PledgeRail commit: 90b7095abd53ad8fa03675760921991d6ac2bd95 (main)
+DRUNIX commit: 8090e0ce58802c8a0f13d23a6abe5a2d35456cc5 (+ loopback-only port bindings)
+Chaincode: pledgerail2 v1.0 seq 1, collections_config.json (pdc_holdings, pdc_loans)
+
+go: downloading github.com/hyperledger/fabric-gateway v1.10.0
+go: downloading github.com/hyperledger/fabric-protos-go-apiv2 v0.3.7
+go: downloading google.golang.org/grpc v1.76.0
+go: downloading google.golang.org/protobuf v1.36.10
+go: downloading golang.org/x/net v0.42.0
+go: downloading golang.org/x/sys v0.35.0
+go: downloading google.golang.org/genproto/googleapis/rpc v0.0.0-20250804133106-a7a43d27e69b
+go: downloading golang.org/x/text v0.28.0
+
+== Setup: register the two organisations (first run only)
+proposal txID=885ad8b4983f7cc99e39f4132a82251ca740538bd51ba9ecc09df25b32281891 function=InitLedger
+endorsed txID=885ad8b4983f7cc99e39f4132a82251ca740538bd51ba9ecc09df25b32281891
+submitted txID=885ad8b4983f7cc99e39f4132a82251ca740538bd51ba9ecc09df25b32281891; awaiting Gateway CommitStatus
+commit txID=885ad8b4983f7cc99e39f4132a82251ca740538bd51ba9ecc09df25b32281891 block=6 validation=VALID(0)
+timing submit=2026-12-03T16:39:51.516246431Z commit=2026-12-03T16:39:53.787484519Z submitToCommitMs=2271.238
+   committed
+proposal txID=122e7fb2141f77ca7dbd8e1b71495e25dc333ab31e126ac5623a3f714654b858 function=RegisterPublisher
+endorsed txID=122e7fb2141f77ca7dbd8e1b71495e25dc333ab31e126ac5623a3f714654b858
+submitted txID=122e7fb2141f77ca7dbd8e1b71495e25dc333ab31e126ac5623a3f714654b858; awaiting Gateway CommitStatus
+commit txID=122e7fb2141f77ca7dbd8e1b71495e25dc333ab31e126ac5623a3f714654b858 block=7 validation=VALID(0)
+timing submit=2026-12-03T16:39:53.807491785Z commit=2026-12-03T16:39:55.882467713Z submitToCommitMs=2074.975
+   committed
+proposal txID=06b9be4019ef81bbc47d94a5224030730854c030f5d06921348e721c3a099a5a function=SetAssetParams
+endorsed txID=06b9be4019ef81bbc47d94a5224030730854c030f5d06921348e721c3a099a5a
+submitted txID=06b9be4019ef81bbc47d94a5224030730854c030f5d06921348e721c3a099a5a; awaiting Gateway CommitStatus
+commit txID=06b9be4019ef81bbc47d94a5224030730854c030f5d06921348e721c3a099a5a block=8 validation=VALID(0)
+timing submit=2026-12-03T16:39:55.903702889Z commit=2026-12-03T16:39:57.976642939Z submitToCommitMs=2072.940
+   committed
+
+== Price publisher posts ₹100.00 for MF-DEMO-EQ
+proposal txID=2747aa8b667fc371d4b25f11c32d36c97eac96ec9f40d8f8cff28c0574ab6f32 function=SubmitPrice
+endorsed txID=2747aa8b667fc371d4b25f11c32d36c97eac96ec9f40d8f8cff28c0574ab6f32
+submitted txID=2747aa8b667fc371d4b25f11c32d36c97eac96ec9f40d8f8cff28c0574ab6f32; awaiting Gateway CommitStatus
+commit txID=2747aa8b667fc371d4b25f11c32d36c97eac96ec9f40d8f8cff28c0574ab6f32 block=9 validation=VALID(0)
+timing submit=2026-12-03T16:39:58.015542033Z commit=2026-12-03T16:40:00.085461691Z submitToCommitMs=2069.919
+   committed
+
+== Custodian attests Priya's 4,000 units (₹4,00,000)
+proposal txID=6f588151098c55a8e371b63fc82a80af9c07c1a8ba634e09d3d1a6ff8681af98 function=AttestHolding
+endorsed txID=6f588151098c55a8e371b63fc82a80af9c07c1a8ba634e09d3d1a6ff8681af98
+submitted txID=6f588151098c55a8e371b63fc82a80af9c07c1a8ba634e09d3d1a6ff8681af98; awaiting Gateway CommitStatus
+commit txID=6f588151098c55a8e371b63fc82a80af9c07c1a8ba634e09d3d1a6ff8681af98 block=10 validation=VALID(0)
+timing submit=2026-12-03T16:40:00.704557284Z commit=2026-12-03T16:40:03.00635452Z submitToCommitMs=2301.797
+   committed
+
+== Priya pledges all 4,000 units to the lender; custodian approves
+proposal txID=a594edfe9d4f2dfec44741ba8db1481984aab0db78fd4f9f16e99cf19a633ab7 function=CreatePledge
+endorsed txID=a594edfe9d4f2dfec44741ba8db1481984aab0db78fd4f9f16e99cf19a633ab7
+submitted txID=a594edfe9d4f2dfec44741ba8db1481984aab0db78fd4f9f16e99cf19a633ab7; awaiting Gateway CommitStatus
+commit txID=a594edfe9d4f2dfec44741ba8db1481984aab0db78fd4f9f16e99cf19a633ab7 block=11 validation=VALID(0)
+timing submit=2026-12-03T16:40:03.783418711Z commit=2026-12-03T16:40:06.120323211Z submitToCommitMs=2336.904
+   committed
+proposal txID=444464a4ae2c0a6afbb638e5855e9a09612603d482a98b58eff7863c7e853e07 function=ApprovePledge
+endorsed txID=444464a4ae2c0a6afbb638e5855e9a09612603d482a98b58eff7863c7e853e07
+submitted txID=444464a4ae2c0a6afbb638e5855e9a09612603d482a98b58eff7863c7e853e07; awaiting Gateway CommitStatus
+commit txID=444464a4ae2c0a6afbb638e5855e9a09612603d482a98b58eff7863c7e853e07 block=12 validation=VALID(0)
+timing submit=2026-12-03T16:40:06.283357554Z commit=2026-12-03T16:40:08.456054437Z submitToCommitMs=2172.696
+   committed
+
+== Someone tries to pledge the same units again
+proposal txID=46c56f9dbe78ec77fa4fa43c024f8a26559a49dd26d46ebf0e1bd6d3980827ae function=CreatePledge
+chaincode rejected txID=46c56f9dbe78ec77fa4fa43c024f8a26559a49dd26d46ebf0e1bd6d3980827ae before submission: endorse error: rpc error: code = Aborted desc = failed to collect enough transaction endorsements, see attached details for more info
+Details:
+  - Address: peer0.org1.example.com:7051
+    MspId: Org1MSP
+    Message: chaincode response 500, conflict: insufficient available units (double encumbrance)
+  - Address: peer0.org2.example.com:9051
+    MspId: Org2MSP
+    Message: chaincode response 500, conflict: insufficient available units (double encumbrance)
+   refused, as expected
+
+== Lender opens a ₹2,00,000 credit line on UPI
+proposal txID=7e54fe0f4f80b6d1bc822ef7485d0908b050728ad0428d57c7706d8e56965063 function=CreateCreditLine
+endorsed txID=7e54fe0f4f80b6d1bc822ef7485d0908b050728ad0428d57c7706d8e56965063
+submitted txID=7e54fe0f4f80b6d1bc822ef7485d0908b050728ad0428d57c7706d8e56965063; awaiting Gateway CommitStatus
+commit txID=7e54fe0f4f80b6d1bc822ef7485d0908b050728ad0428d57c7706d8e56965063 block=13 validation=VALID(0)
+timing submit=2026-12-03T16:40:08.60592226Z commit=2026-12-03T16:40:10.742609244Z submitToCommitMs=2136.686
+   committed
+proposal txID=90bd65a50f2fdcca3373456eab3c8781ecf3b6043213086831378c30a20f8a94 function=ActivateCreditLine
+endorsed txID=90bd65a50f2fdcca3373456eab3c8781ecf3b6043213086831378c30a20f8a94
+submitted txID=90bd65a50f2fdcca3373456eab3c8781ecf3b6043213086831378c30a20f8a94; awaiting Gateway CommitStatus
+commit txID=90bd65a50f2fdcca3373456eab3c8781ecf3b6043213086831378c30a20f8a94 block=14 validation=VALID(0)
+timing submit=2026-12-03T16:40:10.881715618Z commit=2026-12-03T16:40:12.995498075Z submitToCommitMs=2113.782
+   committed
+   drawn ₹0  available ₹200000  LTV 0%  state HEALTHY
+
+== Priya pays ₹1,80,000 over UPI
+proposal txID=e39b2e8541a87e9500de77eb8e59fd51b0625060ceefbcb697e37fa90b7b0e83 function=RecordDrawdown
+endorsed txID=e39b2e8541a87e9500de77eb8e59fd51b0625060ceefbcb697e37fa90b7b0e83
+submitted txID=e39b2e8541a87e9500de77eb8e59fd51b0625060ceefbcb697e37fa90b7b0e83; awaiting Gateway CommitStatus
+commit txID=e39b2e8541a87e9500de77eb8e59fd51b0625060ceefbcb697e37fa90b7b0e83 block=15 validation=VALID(0)
+timing submit=2026-12-03T16:40:13.205062415Z commit=2026-12-03T16:40:15.309952123Z submitToCommitMs=2104.889
+   committed
+   drawn ₹180000  available ₹20000  LTV 45%  state HEALTHY
+
+== Crash: the fund falls 9% to ₹91.00 (no revaluation transaction is sent)
+proposal txID=cb8c6b1c819e485c2b1e4d827ebb11be7a85ff14bbce70fdc2311620cec57810 function=SubmitPrice
+endorsed txID=cb8c6b1c819e485c2b1e4d827ebb11be7a85ff14bbce70fdc2311620cec57810
+submitted txID=cb8c6b1c819e485c2b1e4d827ebb11be7a85ff14bbce70fdc2311620cec57810; awaiting Gateway CommitStatus
+commit txID=cb8c6b1c819e485c2b1e4d827ebb11be7a85ff14bbce70fdc2311620cec57810 block=16 validation=VALID(0)
+timing submit=2026-12-03T16:40:15.378690668Z commit=2026-12-03T16:40:17.464541651Z submitToCommitMs=2085.851
+   committed
+
+== Priya tries to pay ₹30,000
+proposal txID=541813e0e5192a15db561afbc579cbbd1f0dd00bc04e48438acb825160e40ca8 function=RecordDrawdown
+chaincode rejected txID=541813e0e5192a15db561afbc579cbbd1f0dd00bc04e48438acb825160e40ca8 before submission: endorse error: rpc error: code = Aborted desc = failed to collect enough transaction endorsements, see attached details for more info
+Details:
+  - Address: peer0.org2.example.com:9051
+    MspId: Org2MSP
+    Message: chaincode response 500, invalid: exceeds available drawing power
+  - Address: peer0.org1.example.com:7051
+    MspId: Org1MSP
+    Message: chaincode response 500, invalid: exceeds available drawing power
+   refused, as expected
+
+== A ₹500 payment still fits the new limit
+proposal txID=525fd1d8ba6208ecb4e95ed82c3f3663412c04a5f811296ab83efdeb55632f7f function=RecordDrawdown
+endorsed txID=525fd1d8ba6208ecb4e95ed82c3f3663412c04a5f811296ab83efdeb55632f7f
+submitted txID=525fd1d8ba6208ecb4e95ed82c3f3663412c04a5f811296ab83efdeb55632f7f; awaiting Gateway CommitStatus
+commit txID=525fd1d8ba6208ecb4e95ed82c3f3663412c04a5f811296ab83efdeb55632f7f block=17 validation=VALID(0)
+timing submit=2026-12-03T16:40:17.681320469Z commit=2026-12-03T16:40:19.776321311Z submitToCommitMs=2095.000
+   committed
+   drawn ₹180500  available ₹1500  LTV 49.58%  state WATCH
+
+== The fund falls further, to ₹85.00
+proposal txID=a75f4c80f9b5c5cffefecccd1391965cccf289587960fd0cf678d2b01479bfdc function=SubmitPrice
+endorsed txID=a75f4c80f9b5c5cffefecccd1391965cccf289587960fd0cf678d2b01479bfdc
+submitted txID=a75f4c80f9b5c5cffefecccd1391965cccf289587960fd0cf678d2b01479bfdc; awaiting Gateway CommitStatus
+commit txID=a75f4c80f9b5c5cffefecccd1391965cccf289587960fd0cf678d2b01479bfdc block=18 validation=VALID(0)
+timing submit=2026-12-03T16:40:19.85377227Z commit=2026-12-03T16:40:21.923437876Z submitToCommitMs=2069.665
+   committed
+
+== Any payment is now refused
+proposal txID=d9e8282afff1bb2b32601a610253ce550e0b1031430318a971bfad4e63f4af45 function=RecordDrawdown
+chaincode rejected txID=d9e8282afff1bb2b32601a610253ce550e0b1031430318a971bfad4e63f4af45 before submission: endorse error: rpc error: code = Aborted desc = failed to collect enough transaction endorsements, see attached details for more info
+Details:
+  - Address: peer0.org2.example.com:9051
+    MspId: Org2MSP
+    Message: chaincode response 500, conflict: line is in MARGIN_CALL
+  - Address: peer0.org1.example.com:7051
+    MspId: Org1MSP
+    Message: chaincode response 500, conflict: line is in MARGIN_CALL
+   refused, as expected
+
+== Lender records the margin call
+proposal txID=aeab2f4f6ea6e631d5c4ff5a106e954a5d8d0a55cab7792095bd8cceb484a259 function=RevalueCreditLine
+endorsed txID=aeab2f4f6ea6e631d5c4ff5a106e954a5d8d0a55cab7792095bd8cceb484a259
+submitted txID=aeab2f4f6ea6e631d5c4ff5a106e954a5d8d0a55cab7792095bd8cceb484a259; awaiting Gateway CommitStatus
+commit txID=aeab2f4f6ea6e631d5c4ff5a106e954a5d8d0a55cab7792095bd8cceb484a259 block=19 validation=VALID(0)
+timing submit=2026-12-03T16:40:22.105017519Z commit=2026-12-03T16:40:24.217652635Z submitToCommitMs=2112.635
+   committed
+   drawn ₹180500  available ₹0  LTV 53.08%  state MARGIN_CALL
+
+== Priya repays ₹50,000
+proposal txID=e8dee5265264b83d7144dea49eb5b5fef7f1e9b108f8ca20c6348b495748fcc9 function=RecordRepayment
+endorsed txID=e8dee5265264b83d7144dea49eb5b5fef7f1e9b108f8ca20c6348b495748fcc9
+submitted txID=e8dee5265264b83d7144dea49eb5b5fef7f1e9b108f8ca20c6348b495748fcc9; awaiting Gateway CommitStatus
+commit txID=e8dee5265264b83d7144dea49eb5b5fef7f1e9b108f8ca20c6348b495748fcc9 block=20 validation=VALID(0)
+timing submit=2026-12-03T16:40:24.405039146Z commit=2026-12-03T16:40:26.498023442Z submitToCommitMs=2092.984
+   committed
+   drawn ₹130500  available ₹39500  LTV 38.38%  state HEALTHY
+
+Done. Line ID: line-163941
+Demo script exit status: 0
