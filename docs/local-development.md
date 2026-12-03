@@ -40,6 +40,7 @@ go run ./cmd/api
 cd risk-engine
 python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -r requirements.txt
 $env:BACKEND_URL="http://localhost:8080"; $env:RISK_ENGINE_SECRET="dev-engine-secret"
+# Loads the real price history in data/historical_prices.csv; $env:PRICE_PROVIDER="mock" for the synthetic walk
 uvicorn app.main:app --port 8000
 # Frontend
 cd frontend; npm install; npm run dev

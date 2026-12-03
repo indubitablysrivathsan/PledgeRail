@@ -49,6 +49,8 @@ cd frontend; npm install; npm run dev
 ```
 In memory mode everything resets on restart. If `RISK_ENGINE_URL` is unset the backend revalues locally on every price update.
 
+The risk engine loads real market history from `risk-engine/data/historical_prices.csv` by default, in Docker and in a venv: Nifty 50, Sensex and AMFI fund prices, rescaled to the demo assets' prices. Set `PRICE_PROVIDER=mock` for the old synthetic walk. To rebuild the file from the source CSVs, see `risk-engine/scripts/build_price_history.py`.
+
 ## Demo credentials
 Password for **all** demo users: `Demo#Pass123`
 
@@ -59,6 +61,7 @@ Password for **all** demo users: `Demo#Pass123`
 | Borrower (margin call → cured) | borrower3@demo.pledgerail |
 | Borrower (uncured → liquidation) | borrower4@demo.pledgerail |
 | Borrower (unpledged holdings) | borrower5@demo.pledgerail |
+| Borrower (whole portfolio: fund, shares, G-Sec, FD and gold in one line) | borrower6@demo.pledgerail |
 | Lender A / Lender B | lender@demo.pledgerail / lender-b@demo.pledgerail |
 | Custodian A | custodian@demo.pledgerail |
 | Price publisher | publisher@demo.pledgerail |
@@ -71,7 +74,8 @@ Password for **all** demo users: `Demo#Pass123`
 4. Publish ₹80 → MARGIN_CALL: available credit becomes 0, a cure amount and deadline appear on **Margin**. Cure with **Repay** or **Add collateral** (pledge more units first, custodian endorses).
 5. `borrower4` is already in LIQUIDATION with a proposal. As `lender` → **Liquidations** → Approve; as `custodian` → Approve; `lender` → Record instruction; `custodian` → enter proceeds → Confirm redemption. Proceeds repay the loan and safe LTV is restored.
 6. `borrower2` → **Credit lines** → repay in full, request release on the pledge; `custodian` releases. Or request **portability** to Lender B; Lender A, Lender B and the custodian approve; borrower completes the transfer (collateral and debt move atomically).
-7. Scenario traces from the seed (printed by `seed`): duplicate payment replay, stale price rejection, concurrent pledge rejection (1 accepted / 7 rejected), margin call + cure, uncured liquidation.
+7. Scenario traces from the seed (printed by `seed`): duplicate payment replay, stale price rejection, concurrent pledge rejection (1 accepted / 7 rejected), margin call + cure, uncured liquidation, multi-asset line.
+8. **Whole portfolio** – sign in as `borrower6`: one line backed by all five asset types, ₹5,40,000 in total (fund ₹1,50,000, Acme shares ₹90,000, G-Sec ₹1,00,000, FD ₹1,00,000, gold ₹1,00,000), ₹2,50,000 limit, ₹75,000 drawn. Each asset carries its own haircut and regulatory cap. The fund price drops in steps 2 and 4 move his LTV only from 13.9% to 14.7%, because the fund is less than a third of his collateral.
 
 ## Testing
 ```powershell

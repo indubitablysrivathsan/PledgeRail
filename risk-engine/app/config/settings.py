@@ -1,5 +1,10 @@
 import os
 from dataclasses import dataclass, field
+from pathlib import Path
+
+# Real market history shipped with the risk engine (built by scripts/build_price_history.py).
+# Resolved from this file, so it works from a venv in any directory and inside the container.
+BUNDLED_PRICE_HISTORY = str(Path(__file__).resolve().parents[2] / "data" / "historical_prices.csv")
 
 
 def _i(k: str, d: int) -> int:
@@ -20,8 +25,8 @@ class Settings:
     exposure_file: str = field(default_factory=lambda: os.environ.get("EXPOSURE_FILE", ""))
     submit_replay_events: bool = field(default_factory=lambda: os.environ.get("SUBMIT_REPLAY_EVENTS", "false") == "true")
     replay_dir: str = field(default_factory=lambda: os.environ.get("REPLAY_DATA_DIR", "data"))
-    price_provider: str = field(default_factory=lambda: os.environ.get("PRICE_PROVIDER", "mock").lower())
-    price_history_file: str = field(default_factory=lambda: os.environ.get("PRICE_HISTORY_FILE", ""))
+    price_provider: str = field(default_factory=lambda: (os.environ.get("PRICE_PROVIDER") or "csv").lower())
+    price_history_file: str = field(default_factory=lambda: os.environ.get("PRICE_HISTORY_FILE") or BUNDLED_PRICE_HISTORY)
     price_history_max_points: int = field(default_factory=lambda: _i("PRICE_HISTORY_MAX_POINTS", 1000))
     price_store_path: str = field(default_factory=lambda: os.environ.get("PRICE_STORE_PATH", "data/prices.db"))
     outbox_path: str = field(default_factory=lambda: os.environ.get("RISK_OUTBOX_PATH", "data/risk_outbox.db"))
