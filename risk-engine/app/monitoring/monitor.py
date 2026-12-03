@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Optional
 
 from app.analytics import metrics as an
@@ -9,6 +9,7 @@ from app.models.schemas import AssetRisk, PRICE_SCALE, PriceUpdate, ProcessResul
 from app.monitoring.exposures import ExposureSource
 from app.pricing.store import PriceRejected, PriceStore
 from app.pricing.repository import PriceRepository
+from app.providers.base import Tick
 from app.risk import haircut as hc
 
 log = logging.getLogger("risk.monitor")
@@ -26,15 +27,32 @@ class MonitoringService:
     # ---- risk metrics for one asset ----
     def asset_risk(self, asset_id: str) -> AssetRisk:
         h = self.store.history(asset_id)
-        prices = [t.price / PRICE_SCALE for t in h]
-        vol = an.historical_volatility(prices, self.s.vol_window)
-        liq = an.liquidity_score([t.volume for t in h])
+        daily: dict[date, Tick] = {}
+        for tick in h:
+            ts = tick.timestamp if tick.timestamp.tzinfo else tick.timestamp.replace(tzinfo=timezone.utc)
+            daily[ts.astimezone(timezone.utc).date()] = tick
+        dates = sorted(daily)
+        closes = [daily[d] for d in dates]
+        prices = [t.price / PRICE_SCALE for t in closes]
+        vol_ticks = closes
+        gap_reset = False
+        for i in range(len(closes) - 1, 0, -1):
+            if (dates[i] - dates[i - 1]).days > self.s.vol_max_gap_days:
+                vol_ticks, gap_reset = closes[i:], True
+                break
+        vol = an.historical_volatility([t.price / PRICE_SCALE for t in vol_ticks], self.s.vol_window)
+        liq = an.liquidity_score([t.volume for t in closes])
         dd = an.current_drawdown(prices) if prices else None
-        cls = hc.asset_class_for(asset_id)
-        return AssetRisk(asset_id=asset_id, latest_price=h[-1].price if h else None, observations=len(h),
+        classes = {p.asset_class for e in self.exposures.exposures() for p in e.positions if p.asset_id == asset_id}
+        cls = next(iter(classes)) if len(classes) == 1 else None
+        haircut = None
+        if cls in hc.DEFAULTS and vol is not None:
+            haircut = hc.haircut_bps(cls, vol, liq)
+        return AssetRisk(asset_id=asset_id, asset_class=cls, latest_price=h[-1].price if h else None,
+                         observations=len(closes), volatility_observations=len(vol_ticks), sampling_gap_reset=gap_reset,
                          volatility_bps=None if vol is None else int(round(vol * 10000)),
                          drawdown_bps=None if dd is None else int(round(dd * 10000)),
-                         recommended_haircut_bps=hc.haircut_bps(cls, vol, liq) if h else None, liquidity_score=liq)
+                         recommended_haircut_bps=haircut, liquidity_score=liq)
 
     # ---- exposure analysis ----
     def affected(self, asset_id: str):
@@ -65,7 +83,6 @@ class MonitoringService:
             self.store.validate(u.asset_id, u.price, ts, now, u.sequence_number)
         except PriceRejected as e:
             return ProcessResult(event_id=u.event_id, status=e.code, reason=e.reason)  # type: ignore[arg-type]
-        from app.providers.base import Tick
         tick = Tick(u.asset_id, ts, u.price, volume, u.sequence_number, u.event_id, u.source)
         if self.repository and not self.repository.save(tick):
             return ProcessResult(event_id=u.event_id, status="DUPLICATE", reason="event already persisted")

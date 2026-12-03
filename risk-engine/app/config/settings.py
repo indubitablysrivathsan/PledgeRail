@@ -14,6 +14,7 @@ class Settings:
     watch_bps: int = field(default_factory=lambda: _i("MARGIN_WATCH_BPS", 4600))
     margin_call_bps: int = field(default_factory=lambda: _i("MARGIN_CALL_BPS", 5200))
     vol_window: int = field(default_factory=lambda: _i("VOL_WINDOW", 20))
+    vol_max_gap_days: int = field(default_factory=lambda: _i("VOL_MAX_GAP_DAYS", 5))
     submit_max_attempts: int = field(default_factory=lambda: _i("SUBMIT_MAX_ATTEMPTS", 4))
     submit_backoff_s: float = field(default_factory=lambda: float(os.environ.get("SUBMIT_BACKOFF_SECONDS", "0.5")))
     exposure_file: str = field(default_factory=lambda: os.environ.get("EXPOSURE_FILE", ""))
@@ -30,5 +31,7 @@ class Settings:
             raise ValueError("PRICE_PROVIDER must be mock or csv")
         if self.price_provider == "csv" and not self.price_history_file:
             raise ValueError("PRICE_HISTORY_FILE is required when PRICE_PROVIDER=csv")
+        if self.vol_window < 2 or self.vol_max_gap_days < 2:
+            raise ValueError("VOL_WINDOW must be at least 2 and VOL_MAX_GAP_DAYS at least 2")
         if self.price_history_max_points < 2:
             raise ValueError("PRICE_HISTORY_MAX_POINTS must be at least 2")

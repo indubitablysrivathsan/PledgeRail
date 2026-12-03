@@ -36,7 +36,7 @@ class RevalueRequest(BaseModel):
 class Position(BaseModel):
     asset_id: str
     units: int  # micro-units
-    asset_class: str = "MUTUAL_FUND"
+    asset_class: str
 
 
 class Exposure(BaseModel):
@@ -65,13 +65,16 @@ class ProcessResult(BaseModel):
 
 class AssetRisk(BaseModel):
     asset_id: str
+    asset_class: Optional[str] = None
     latest_price: Optional[int]
     observations: int
+    volatility_observations: int
+    sampling_gap_reset: bool = False
     volatility_bps: Optional[int]
     drawdown_bps: Optional[int]
     recommended_haircut_bps: Optional[int]
     liquidity_score: Optional[float]
-    methodology: str = "prototype: floor + z*daily_vol*sqrt(horizon) + liquidity add-on, capped at regulatory max. Not regulatory advice."
+    methodology: str = "prototype: daily-close log-return volatility; floor + z*daily_vol*sqrt(horizon) + volume-activity add-on, capped at class max. Missing volume uses full add-on; insufficient history or unknown class yields no recommendation. Not regulatory advice."
 
 
 class RecalcRequest(BaseModel):

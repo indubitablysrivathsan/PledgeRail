@@ -27,8 +27,9 @@ def settings(**kw):
     return Settings(backend_url="http://backend", service_secret="s3cret", submit_backoff_s=0, **kw)
 
 
-def exposure(line="L1", drawn=18_000_000, units=4000_000_000, asset="MF-DEMO-EQ"):
-    return Exposure(credit_line_id=line, drawn=drawn, sanctioned=20_000_000, positions=[Position(asset_id=asset, units=units)])
+def exposure(line="L1", drawn=18_000_000, units=4000_000_000, asset="MF-DEMO-EQ", asset_class="MUTUAL_FUND"):
+    return Exposure(credit_line_id=line, drawn=drawn, sanctioned=20_000_000,
+                    positions=[Position(asset_id=asset, units=units, asset_class=asset_class)])
 
 
 def publisher(handler, **kw):
@@ -68,6 +69,21 @@ def test_liquidity_score():
     assert an.liquidity_score([None] * 10) is None
     assert an.liquidity_score([100] * 10) == pytest.approx(1.0)
     assert an.liquidity_score([100] * 10 + [10] * 5) < 0.5
+    assert an.liquidity_score([100] * 10 + [None] * 5) is None
+
+
+def test_metrics_reject_invalid_prices_and_volumes():
+    with pytest.raises(ValueError):
+        an.log_returns([100, 0])
+    with pytest.raises(ValueError):
+        an.liquidity_score([100, 100, 100, 100, float("nan")])
+    with pytest.raises(ValueError):
+        an.historical_volatility([100, 101, 102], window=1)
+
+
+def test_haircut_rejects_invalid_liquidity():
+    with pytest.raises(ValueError):
+        hc.haircut_bps("EQUITY", 0.01, 1.5)
 
 
 # ---- haircut ----
@@ -75,10 +91,21 @@ def test_haircut_monotonic_and_capped():
     lo = hc.haircut_bps("MUTUAL_FUND", 0.005, 1.0)
     hi = hc.haircut_bps("MUTUAL_FUND", 0.05, 0.2)
     assert lo >= hc.DEFAULTS["MUTUAL_FUND"].floor_bps and hi > lo
-    assert hc.haircut_bps("MUTUAL_FUND", 5.0, 0.0) == hc.DEFAULTS["MUTUAL_FUND"].regulatory_max_bps
+    assert hc.haircut_bps("MUTUAL_FUND", 5.0, 0.0) == hc.DEFAULTS["MUTUAL_FUND"].max_haircut_bps
     assert isinstance(lo, int)
-    assert hc.haircut_bps("GOLD", None, None) >= hc.DEFAULTS["GOLD"].floor_bps
-    assert hc.asset_class_for("GOLD-1G") == "GOLD" and hc.asset_class_for("BD-GSEC-34") == "BOND"
+    assert hc.haircut_bps("GOLD", None, None) is None
+    assert hc.haircut_bps("GOLD", 0.01, None) == hc.haircut_bps("GOLD", 0.01, 0.0)
+    with pytest.raises(ValueError):
+        hc.haircut_bps("UNKNOWN", 0.01, 0.5)
+
+
+def test_haircut_formula_and_missing_volume_fallback():
+    cp = hc.DEFAULTS["EQUITY"]
+    stress = int(round(hc.Z * 0.01 * np.sqrt(cp.horizon_days) * 10000))
+    addon = int(round(cp.max_addon_bps * 0.25))
+    expected = min(cp.max_haircut_bps, cp.floor_bps + stress + addon)
+    assert hc.haircut_bps("EQUITY", 0.01, 0.75) == expected
+    assert hc.haircut_bps("EQUITY", 0.01, None) == hc.haircut_bps("EQUITY", 0.01, 0.0)
 
 
 # ---- validation / dedupe ----
@@ -134,9 +161,49 @@ def test_seed_sorts_history():
     assert store.latest("EQ-ACME").price == 1200000
 
 
+def test_asset_risk_uses_one_last_price_per_utc_day():
+    m, _ = monitor()
+    day = NOW.replace(hour=9, minute=0)
+    m.store.seed([
+        Tick("MF-DEMO-EQ", day, 100 * P, 100),
+        Tick("MF-DEMO-EQ", day.replace(hour=15), 105 * P, 120),
+        Tick("MF-DEMO-EQ", day + timedelta(days=1), 110 * P, 130),
+        Tick("MF-DEMO-EQ", day + timedelta(days=2), 108 * P, 125),
+    ])
+    risk = m.asset_risk("MF-DEMO-EQ")
+    assert risk.observations == 3
+    assert risk.latest_price == 108 * P
+    assert risk.volatility_bps is not None
+    assert risk.asset_class == "MUTUAL_FUND"
+
+
+def test_asset_risk_resets_volatility_after_large_sampling_gap():
+    m, _ = monitor()
+    m.store.seed([
+        Tick("MF-DEMO-EQ", NOW - timedelta(days=20), 100 * P),
+        Tick("MF-DEMO-EQ", NOW - timedelta(days=19), 101 * P),
+        Tick("MF-DEMO-EQ", NOW - timedelta(days=18), 102 * P),
+        Tick("MF-DEMO-EQ", NOW - timedelta(days=1), 104 * P),
+        Tick("MF-DEMO-EQ", NOW, 105 * P),
+    ])
+    risk = m.asset_risk("MF-DEMO-EQ")
+    assert risk.observations == 5
+    assert risk.volatility_observations == 2 and risk.sampling_gap_reset is True
+    assert risk.volatility_bps is None
+    assert risk.recommended_haircut_bps is None
+
+
+def test_unknown_or_conflicting_asset_class_has_no_haircut():
+    m, _ = monitor(exposures=[exposure(asset_class="UNSUPPORTED")])
+    m.store.seed([Tick("MF-DEMO-EQ", NOW + timedelta(days=i), (100 + i) * P) for i in range(4)])
+    assert m.asset_risk("MF-DEMO-EQ").recommended_haircut_bps is None
+    m.exposures = StaticExposureSource([exposure(asset_class="EQUITY"), exposure("L2", asset_class="MUTUAL_FUND")])
+    assert m.asset_risk("MF-DEMO-EQ").recommended_haircut_bps is None
+
+
 # ---- exposure + breach ----
 def test_exposure_identification_and_breach_detection():
-    ex = [exposure("L1"), exposure("L2", asset="GOLD-1G", units=10_000_000), exposure("L3", drawn=1_000_000)]
+    ex = [exposure("L1"), exposure("L2", asset="GOLD-1G", asset_class="GOLD", units=10_000_000), exposure("L3", drawn=1_000_000)]
     m, _ = monitor(exposures=ex)
     aff, _ = m.potentially_breached("MF-DEMO-EQ")
     assert aff == ["L1", "L3"]
@@ -148,7 +215,7 @@ def test_exposure_identification_and_breach_detection():
 
 
 def test_no_gold_exposure_ignored_when_unknown_price():
-    m, _ = monitor(exposures=[exposure("L2", asset="GOLD-1G", units=10_000_000)])
+    m, _ = monitor(exposures=[exposure("L2", asset="GOLD-1G", asset_class="GOLD", units=10_000_000)])
     assert m.indicative_ltv_bps(m.exposures.exposures()[0]) is None
 
 
@@ -260,7 +327,9 @@ def test_api_health_auth_and_flow(client):
     assert r.status_code == 200 and r.json()["status"] == "ACCEPTED" and r.json()["submission"]["status"] == "SENT"
     assert client.post("/api/v1/prices", json=body, headers=h).json()["status"] == "DUPLICATE"
     assert client.get("/api/v1/prices/MF-DEMO-EQ").json()["prices"][-1]["price"] == 910000
-    assert client.get("/api/v1/risk/assets/MF-DEMO-EQ").json()["recommended_haircut_bps"] > 0
+    # The seeded mock history is separated from this much newer live tick by a long gap.
+    # D2 resets the volatility sample instead of treating that gap as a daily return.
+    assert client.get("/api/v1/risk/assets/MF-DEMO-EQ").json()["recommended_haircut_bps"] is None
     assert client.get("/api/v1/risk/assets/NOPE").status_code == 404
     assert client.get("/api/v1/risk/exposures").json()["exposures"][0]["credit_line_id"] == "L1"
     assert client.post("/api/v1/risk/recalculate", json={"asset_ids": ["MF-DEMO-EQ"]}, headers=h).status_code == 200
