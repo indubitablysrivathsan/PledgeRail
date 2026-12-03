@@ -10,10 +10,12 @@ from app.models.schemas import PRICE_SCALE
 
 
 class Tick:
-    __slots__ = ("asset_id", "timestamp", "price", "volume")
+    __slots__ = ("asset_id", "timestamp", "price", "volume", "sequence_number", "event_id", "source")
 
-    def __init__(self, asset_id: str, timestamp: datetime, price: int, volume: Optional[float] = None):
+    def __init__(self, asset_id: str, timestamp: datetime, price: int, volume: Optional[float] = None,
+                 sequence_number: int = 0, event_id: Optional[str] = None, source: str = "historical"):
         self.asset_id, self.timestamp, self.price, self.volume = asset_id, timestamp, price, volume
+        self.sequence_number, self.event_id, self.source = sequence_number, event_id, source
 
 
 class PriceProvider(ABC):
@@ -53,11 +55,23 @@ class CSVPriceProvider(PriceProvider):
             ts = datetime.fromisoformat(row["timestamp"].replace("Z", "+00:00"))
             if ts.tzinfo is None:
                 ts = ts.replace(tzinfo=timezone.utc)
-            price = int(round(float(row["price"]) * PRICE_SCALE))
-            vol = float(row["volume"]) if row.get("volume") not in (None, "") else None
-            self._by_asset.setdefault(row["asset_id"], []).append(Tick(row["asset_id"], ts, price, vol))
-        for v in self._by_asset.values():
-            v.sort(key=lambda t: t.timestamp)
+            asset_id = row["asset_id"].strip()
+            if not asset_id:
+                raise ValueError("asset_id cannot be empty")
+            raw_price = float(row["price"])
+            if not math.isfinite(raw_price) or raw_price <= 0:
+                raise ValueError(f"invalid price for {asset_id}")
+            price = int(round(raw_price * PRICE_SCALE))
+            raw_volume = row.get("volume")
+            vol = float(raw_volume) if raw_volume not in (None, "") else None
+            if vol is not None and (not math.isfinite(vol) or vol < 0):
+                raise ValueError(f"invalid volume for {asset_id}")
+            self._by_asset.setdefault(asset_id, []).append(Tick(asset_id, ts, price, vol))
+
+        for asset_id, ticks in self._by_asset.items():
+            ticks.sort(key=lambda t: t.timestamp)
+            if any(a.timestamp == b.timestamp for a, b in zip(ticks, ticks[1:])):
+                raise ValueError(f"duplicate timestamps for {asset_id}")
 
     @classmethod
     def from_file(cls, path: str) -> "CSVPriceProvider":

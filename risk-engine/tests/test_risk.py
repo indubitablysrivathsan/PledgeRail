@@ -13,7 +13,9 @@ from app.models.schemas import Exposure, Position, PriceUpdate, ReplayRequest, R
 from app.monitoring.exposures import StaticExposureSource
 from app.monitoring.monitor import MonitoringService
 from app.pricing.store import PriceStore
-from app.providers.base import CSVPriceProvider, MockPriceProvider
+from app.providers.base import Tick, CSVPriceProvider, MockPriceProvider
+from app.pricing.store import PriceStore, PriceRejected
+from app.pricing.repository import PriceRepository
 from app.replay.replay import ReplayManager
 from app.risk import haircut as hc
 
@@ -99,6 +101,37 @@ def test_duplicate_event_detected():
 
 def test_event_id_is_deterministic():
     assert make_event_id("A", "t", 1) == make_event_id("A", "t", 1) != make_event_id("A", "t", 2)
+
+def test_sequence_number_validation():
+    store = PriceStore()
+    now = datetime.now(timezone.utc)
+    store.add(Tick("EQ-ACME", now, 1000000, sequence_number=10))
+    with pytest.raises(PriceRejected):
+        store.validate("EQ-ACME", 1100000, now + timedelta(seconds=1), now, 9)
+
+
+def test_same_timestamp_newer_sequence():
+    store = PriceStore()
+    now = datetime.now(timezone.utc)
+    store.add(Tick("EQ-ACME", now, 1000000, sequence_number=10))
+    store.validate("EQ-ACME", 1100000, now, now, 11)
+
+
+def test_price_history_limit():
+    store = PriceStore(max_points=3)
+    now = datetime.now(timezone.utc)
+    store.seed([Tick("EQ-ACME", now + timedelta(days=i), 1000000 + i) for i in range(5)])
+    assert len(store.history("EQ-ACME")) == 3
+    assert store.latest("EQ-ACME").price == 1000004
+
+
+def test_seed_sorts_history():
+    store = PriceStore()
+    now = datetime.now(timezone.utc)
+    store.seed([Tick("EQ-ACME", now + timedelta(days=2), 1200000),
+                Tick("EQ-ACME", now, 1000000),
+                Tick("EQ-ACME", now + timedelta(days=1), 1100000)])
+    assert store.latest("EQ-ACME").price == 1200000
 
 
 # ---- exposure + breach ----
@@ -213,8 +246,8 @@ def test_csv_and_mock_providers():
 
 # ---- HTTP API ----
 @pytest.fixture
-def client():
-    app = create_app(settings(), publisher(lambda r: httpx.Response(200, json={"data": {"status": "ACCEPTED"}})), StaticExposureSource([exposure()]))
+def client(tmp_path):
+    app = create_app(settings(price_store_path=str(tmp_path / "prices.db")), publisher(lambda r: httpx.Response(200, json={"data": {"status": "ACCEPTED"}})), StaticExposureSource([exposure()]))
     return TestClient(app)
 
 
@@ -235,3 +268,63 @@ def test_api_health_auth_and_flow(client):
     assert client.get(f"/api/v1/replay/{j['job_id']}").status_code == 200
     assert client.post(f"/api/v1/replay/{j['job_id']}/stop", headers=h).status_code == 200
     assert client.post("/api/v1/replay/start", json={"dataset": "../etc/passwd"}, headers=h).status_code == 404
+
+
+def test_price_repository_persists_and_restores_live_ticks(tmp_path):
+    path = str(tmp_path / "prices.db")
+    repo = PriceRepository(path)
+    ts = NOW
+    tick = Tick("EQ-ACME", ts, 1234567, 250.5, 17, "live-event-17", "market-feed")
+    assert repo.save(tick) is True
+    assert repo.save(tick) is False
+    assert repo.has_event("live-event-17")
+
+    restored = PriceRepository(path).latest(10)
+    assert len(restored) == 1
+    assert (restored[0].asset_id, restored[0].price, restored[0].volume) == ("EQ-ACME", 1234567, 250.5)
+    assert (restored[0].sequence_number, restored[0].event_id, restored[0].source) == (17, "live-event-17", "market-feed")
+
+
+def test_monitor_persists_before_accepting_and_deduplicates_after_restart(tmp_path):
+    path = str(tmp_path / "prices.db")
+    repo = PriceRepository(path)
+    m, _ = monitor()
+    m.repository = repo
+    u = upd(100 * P, eid="persisted-event")
+    assert m.handle_price(u, now=NOW).status == "ACCEPTED"
+
+    repo_after_restart = PriceRepository(path)
+    m2, _ = monitor()
+    m2.repository = repo_after_restart
+    assert m2.handle_price(u, now=NOW).status == "DUPLICATE"
+    assert repo_after_restart.latest(10)[0].event_id == "persisted-event"
+
+
+def test_repository_restores_only_latest_per_asset(tmp_path):
+    repo = PriceRepository(str(tmp_path / "prices.db"))
+    for i in range(5):
+        repo.save(Tick("EQ-ACME", NOW + timedelta(minutes=i), 100 + i, sequence_number=i + 1, event_id=f"e{i}"))
+    restored = repo.latest(3)
+    assert [t.price for t in restored] == [102, 103, 104]
+
+
+def test_app_restart_restores_persisted_live_price(tmp_path):
+    path = str(tmp_path / "prices.db")
+    s = settings(price_store_path=path)
+    pub_handler = lambda r: httpx.Response(200, json={"data": {"status": "ACCEPTED"}})
+    now = datetime.now(timezone.utc)
+    body = {"event_id": "restart-event", "asset_id": "EQ-ACME", "price": 1234567,
+            "timestamp": now.isoformat(), "sequence_number": 42, "source": "market-feed"}
+    headers = {"X-Service-Key": "s3cret"}
+
+    first = TestClient(create_app(s, publisher(pub_handler), StaticExposureSource([])))
+    assert first.post("/api/v1/prices", json=body, headers=headers).json()["status"] == "ACCEPTED"
+    first.close()
+
+    second = TestClient(create_app(s, publisher(pub_handler), StaticExposureSource([])))
+    history = second.get("/api/v1/prices/EQ-ACME").json()["prices"]
+    assert history[-1]["event_id"] == "restart-event"
+    assert history[-1]["sequence_number"] == 42
+    assert history[-1]["price"] == 1234567
+    assert second.post("/api/v1/prices", json=body, headers=headers).json()["status"] == "DUPLICATE"
+    second.close()

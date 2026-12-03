@@ -13,11 +13,12 @@ class PriceRejected(Exception):
 class PriceStore:
     """Per-asset price history with validation. Indicative only; the ledger is authoritative."""
 
-    def __init__(self, max_age_s: int = 86400, check_age: bool = True):
-        self.max_age_s, self.check_age = max_age_s, check_age
+    def __init__(self, max_age_s: int = 86400, check_age: bool = True, max_points: int = 1000):
+        self.max_age_s, self.check_age, self.max_points = max_age_s, check_age, max_points
         self._h: dict[str, list[Tick]] = {}
 
-    def validate(self, asset_id: str, price: int, ts: datetime, now: Optional[datetime] = None) -> None:
+    def validate(self, asset_id: str, price: int, ts: datetime, now: Optional[datetime] = None,
+                 sequence_number: int = 0) -> None:
         now = now or datetime.now(timezone.utc)
         if ts.tzinfo is None:
             ts = ts.replace(tzinfo=timezone.utc)
@@ -28,14 +29,21 @@ class PriceStore:
         if self.check_age and (now - ts).total_seconds() > self.max_age_s:
             raise PriceRejected("REJECTED_STALE", "price older than allowed age")
         last = self.latest(asset_id)
-        if last and ts < last.timestamp:
-            raise PriceRejected("REJECTED_STALE", "out-of-order: older than latest known price")
+        if last:
+            if sequence_number > 0 and last.sequence_number > 0 and sequence_number <= last.sequence_number:
+                raise PriceRejected("REJECTED_STALE", "sequence number is not newer than latest")
+            if ts < last.timestamp or (ts == last.timestamp and (sequence_number == 0 or sequence_number <= last.sequence_number)):
+                raise PriceRejected("REJECTED_STALE", "out-of-order: older than latest known price")
 
     def add(self, tick: Tick) -> None:
-        self._h.setdefault(tick.asset_id, []).append(tick)
+        h = self._h.setdefault(tick.asset_id, [])
+        h.append(tick)
+        if len(h) > self.max_points:
+            del h[:-self.max_points]
 
     def seed(self, ticks: list[Tick]) -> None:
-        for t in ticks:
+        ordered = sorted(ticks, key=lambda t: (t.timestamp, t.sequence_number))
+        for t in ordered:
             self.add(t)
 
     def latest(self, asset_id: str) -> Optional[Tick]:

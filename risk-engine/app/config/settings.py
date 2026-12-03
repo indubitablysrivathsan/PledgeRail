@@ -19,3 +19,16 @@ class Settings:
     exposure_file: str = field(default_factory=lambda: os.environ.get("EXPOSURE_FILE", ""))
     submit_replay_events: bool = field(default_factory=lambda: os.environ.get("SUBMIT_REPLAY_EVENTS", "false") == "true")
     replay_dir: str = field(default_factory=lambda: os.environ.get("REPLAY_DATA_DIR", "data"))
+    price_provider: str = field(default_factory=lambda: os.environ.get("PRICE_PROVIDER", "mock").lower())
+    price_history_file: str = field(default_factory=lambda: os.environ.get("PRICE_HISTORY_FILE", ""))
+    price_history_max_points: int = field(default_factory=lambda: _i("PRICE_HISTORY_MAX_POINTS", 1000))
+    price_store_path: str = field(default_factory=lambda: os.environ.get("PRICE_STORE_PATH", "data/prices.db"))
+
+
+    def __post_init__(self):
+        if self.price_provider not in ("mock", "csv"):
+            raise ValueError("PRICE_PROVIDER must be mock or csv")
+        if self.price_provider == "csv" and not self.price_history_file:
+            raise ValueError("PRICE_HISTORY_FILE is required when PRICE_PROVIDER=csv")
+        if self.price_history_max_points < 2:
+            raise ValueError("PRICE_HISTORY_MAX_POINTS must be at least 2")

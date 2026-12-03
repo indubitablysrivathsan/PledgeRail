@@ -39,7 +39,7 @@ def get_prices(asset_id: str, request: Request, limit: int = 50):
     h = request.app.state.store.history(asset_id, min(limit, 500))
     if not h:
         raise HTTPException(404, "unknown asset")
-    return {"asset_id": asset_id, "prices": [{"timestamp": t.timestamp, "price": t.price} for t in h]}
+    return {"asset_id": asset_id, "prices": [{"timestamp": t.timestamp, "price": t.price, "volume": t.volume, "sequence_number": t.sequence_number, "event_id": t.event_id} for t in h]}
 
 
 @router.get("/api/v1/risk/assets/{asset_id}", response_model=AssetRisk)

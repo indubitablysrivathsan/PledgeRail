@@ -12,7 +12,7 @@ class PriceUpdate(BaseModel):
     price: int = Field(gt=0, description="1/10_000 INR per unit")
     timestamp: datetime
     source: str = "publisher"
-    sequence_number: int = 0
+    sequence_number: int = Field(default=0, ge=0)
 
 
 class RiskMetrics(BaseModel):

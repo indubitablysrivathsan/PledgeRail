@@ -11,6 +11,8 @@ coverage/
 *.exe
 /backend/api
 
+risk-engine/data/
+
 # DRUNIX demo and chaincode packaging
 network/demo/.demo/
 chaincode/vendor/

@@ -8,6 +8,7 @@ from app.event_publisher.publisher import EventPublisher
 from app.models.schemas import AssetRisk, PRICE_SCALE, PriceUpdate, ProcessResult, RevalueRequest, RiskMetrics
 from app.monitoring.exposures import ExposureSource
 from app.pricing.store import PriceRejected, PriceStore
+from app.pricing.repository import PriceRepository
 from app.risk import haircut as hc
 
 log = logging.getLogger("risk.monitor")
@@ -16,8 +17,9 @@ log = logging.getLogger("risk.monitor")
 class MonitoringService:
     """Live monitoring and replay share this exact pathway (handle_price)."""
 
-    def __init__(self, settings: Settings, store: PriceStore, exposures: ExposureSource, publisher: EventPublisher, dry_run: bool = False):
+    def __init__(self, settings: Settings, store: PriceStore, exposures: ExposureSource, publisher: EventPublisher, dry_run: bool = False, repository: Optional[PriceRepository] = None):
         self.s, self.store, self.exposures, self.publisher, self.dry_run = settings, store, exposures, publisher, dry_run
+        self.repository = repository
         self._seen: dict[str, ProcessResult] = {}
         self.volumes: dict[str, list[Optional[float]]] = {}
 
@@ -56,15 +58,18 @@ class MonitoringService:
 
     # ---- main pathway ----
     def handle_price(self, u: PriceUpdate, volume: Optional[float] = None, now: Optional[datetime] = None) -> ProcessResult:
-        if u.event_id in self._seen:
+        if u.event_id in self._seen or (self.repository and self.repository.has_event(u.event_id)):
             return ProcessResult(event_id=u.event_id, status="DUPLICATE", reason="event already processed")
         ts = u.timestamp if u.timestamp.tzinfo else u.timestamp.replace(tzinfo=timezone.utc)
         try:
-            self.store.validate(u.asset_id, u.price, ts, now)
+            self.store.validate(u.asset_id, u.price, ts, now, u.sequence_number)
         except PriceRejected as e:
             return ProcessResult(event_id=u.event_id, status=e.code, reason=e.reason)  # type: ignore[arg-type]
         from app.providers.base import Tick
-        self.store.add(Tick(u.asset_id, ts, u.price, volume))
+        tick = Tick(u.asset_id, ts, u.price, volume, u.sequence_number, u.event_id, u.source)
+        if self.repository and not self.repository.save(tick):
+            return ProcessResult(event_id=u.event_id, status="DUPLICATE", reason="event already persisted")
+        self.store.add(tick)
         risk = self.asset_risk(u.asset_id)
         affected, breached = self.potentially_breached(u.asset_id)
         m = RiskMetrics(volatility_bps=risk.volatility_bps, recommended_haircut_bps=risk.recommended_haircut_bps,
