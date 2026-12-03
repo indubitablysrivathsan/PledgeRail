@@ -411,14 +411,14 @@ func TestLazyValuationOnRead(t *testing.T) {
 	e.s.Now = time.Now().Add(time.Minute)
 
 	// GetCreditLine and GetMarginState must lazily reflect MARGIN_CALL and zero available credit.
-	l, err := (creditline.Contract{}).GetCreditLine(e.s, "l1")
+	l, err := (creditline.Contract{}).GetCreditLine(e.s.As("lendA"), "l1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if l.Margin != models.Call || l.Available != 0 || l.TotalMV != 32_000_000 {
 		t.Fatalf("expected lazy MARGIN_CALL valuation, got %+v", l)
 	}
-	st, err := (margin.Contract{}).GetMarginState(e.s, "l1")
+	st, err := (margin.Contract{}).GetMarginState(e.s.As("lendA"), "l1")
 	if err != nil || st != models.Call {
 		t.Fatalf("expected lazy margin state %s, got %s (%v)", models.Call, st, err)
 	}
@@ -463,5 +463,43 @@ func TestStateBasedEndorsementHelpers(t *testing.T) {
 	orgs, err = access.GetKeyEndorsers(e.s, key)
 	if err != nil || len(orgs) != 0 {
 		t.Fatalf("expected cleared endorsers, got %v (%v)", orgs, err)
+	}
+}
+
+func TestSecurityHardening(t *testing.T) {
+	e := setup(t)
+	e.activeLine(4000*U, 20_000_000)
+	_, _ = (creditline.Contract{}).RecordDrawdown(e.s.As("upi"), "l1", "k1", 18_000_000)
+	_ = e.price(80*P, time.Now().Add(time.Second))
+	_, _ = (margin.Contract{}).RevalueCreditLine(e.s.As("plat"), "l1")
+
+	// Unrelated lender (lendB) cannot initiate liquidation or read lendA's line.
+	if err := (liquidation.Contract{}).InitiateLiquidation(e.s.As("lendB"), models.Liquidation{ID: "q-unauth", LineID: "l1", PledgeID: "p1", Units: 100 * U}); !is(err, access.ErrUnauthorized) {
+		t.Fatalf("expected ErrUnauthorized for lendB initiating liquidation, got %v", err)
+	}
+	if _, err := (creditline.Contract{}).GetCreditLine(e.s.As("lendB"), "l1"); !is(err, access.ErrUnauthorized) {
+		t.Fatalf("expected ErrUnauthorized for lendB reading lendA's line, got %v", err)
+	}
+
+	// Re-attesting holding cannot wipe ReservedUnits or shrink TotalUnits below ReservedUnits.
+	if err := (pledge.Contract{}).AttestHolding(e.s.As("cust"), models.Holding{PositionID: "pos", BorrowerID: "b", AssetID: "A", CustodianOrg: "cust", TotalUnits: 100 * U}); !is(err, access.ErrConflict) {
+		t.Fatalf("expected ErrConflict when TotalUnits < ReservedUnits, got %v", err)
+	}
+	if err := (pledge.Contract{}).AttestHolding(e.s.As("cust"), models.Holding{PositionID: "pos", BorrowerID: "b", AssetID: "A", CustodianOrg: "cust", TotalUnits: 5000 * U}); err != nil {
+		t.Fatalf("re-attest larger holding: %v", err)
+	}
+	if avail, _ := (pledge.Contract{}).CheckAvailableUnits(e.s, "pos"); avail != 1000*U {
+		t.Fatalf("expected 1000*U available (4000*U still reserved), got %d", avail)
+	}
+
+	// Verify SBE policies were automatically attached to pledge and liquidation keys.
+	if endorsers, err := access.GetKeyEndorsers(e.s, models.PublicKey("pledge", "p1")); err != nil || len(endorsers) != 1 || endorsers[0] != "cust" {
+		t.Fatalf("expected pledge SBE [cust], got %v (%v)", endorsers, err)
+	}
+	if err := (liquidation.Contract{}).InitiateLiquidation(e.s.As("lendA"), models.Liquidation{ID: "q-sbe", LineID: "l1", PledgeID: "p1", Units: 100 * U}); err != nil {
+		t.Fatal(err)
+	}
+	if endorsers, err := access.GetKeyEndorsers(e.s, models.Key("liq", "q-sbe")); err != nil || len(endorsers) != 2 {
+		t.Fatalf("expected liquidation SBE [lendA, cust], got %v (%v)", endorsers, err)
 	}
 }

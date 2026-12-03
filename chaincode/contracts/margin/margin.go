@@ -46,6 +46,9 @@ func (c Contract) GetMarginState(s access.Stub, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if err := access.CanRead(s, l.LenderOrg); err != nil {
+		return "", err
+	}
 	if l.Status == "ACTIVE" || l.Status == "FROZEN" {
 		_ = models.Valuate(access.Loader{S: s}, l, c.rp(), s.TxTime(), true)
 	}

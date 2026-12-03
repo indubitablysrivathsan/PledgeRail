@@ -16,9 +16,12 @@ func (c Contract) rp() models.RiskParams {
 	return c.RP
 }
 
-func (Contract) InitiateTransfer(s access.Stub, t models.Transfer) error {
+func (c Contract) InitiateTransfer(s access.Stub, t models.Transfer) error {
 	if _, err := access.Caller(s, "NETWORK_OPERATOR"); err != nil {
 		return err
+	}
+	if b, _ := s.GetState(models.Key("transfer", t.ID)); b != nil {
+		return access.ErrConflict
 	}
 	l, err := access.GetCreditLine(s, t.SourceLineID)
 	if err != nil {
@@ -26,6 +29,10 @@ func (Contract) InitiateTransfer(s access.Stub, t models.Transfer) error {
 	}
 	if l.Status != "ACTIVE" || t.DestLenderOrg == l.LenderOrg || t.DestSanctioned <= 0 {
 		return fmt.Errorf("%w: line must be ACTIVE and destination lender different", access.ErrConflict)
+	}
+	_ = models.Valuate(access.Loader{S: s}, l, c.rp(), s.TxTime(), true)
+	if models.Rank(l.Margin) >= models.Rank(models.Call) {
+		return fmt.Errorf("%w: cannot transfer line in %s", access.ErrConflict, l.Margin)
 	}
 	t.Approvals = map[string]bool{l.LenderOrg: false, t.DestLenderOrg: false}
 	for _, pid := range l.PledgeIDs {
@@ -36,7 +43,14 @@ func (Contract) InitiateTransfer(s access.Stub, t models.Transfer) error {
 		t.Approvals[p.CustodianOrg] = false
 	}
 	t.Status = "REQUESTED"
-	return access.Put(s, models.Key("transfer", t.ID), t)
+	if err := access.Put(s, models.Key("transfer", t.ID), t); err != nil {
+		return err
+	}
+	orgs := make([]string, 0, len(t.Approvals))
+	for org := range t.Approvals {
+		orgs = append(orgs, org)
+	}
+	return access.SetKeyEndorsement(s, models.Key("transfer", t.ID), orgs...)
 }
 
 // ApproveTransfer: each required party (source lender, destination lender, custodians) approves once.
@@ -66,6 +80,9 @@ func (c Contract) CompleteTransfer(s access.Stub, id, newLineID string) (*models
 	if _, err := access.Caller(s, "NETWORK_OPERATOR"); err != nil {
 		return nil, err
 	}
+	if b, _ := s.GetState(models.PublicKey("line", newLineID)); b != nil {
+		return nil, access.ErrConflict
+	}
 	t, err := access.Get[models.Transfer](s, models.Key("transfer", id))
 	if err != nil || t.Status != "APPROVED" {
 		return nil, fmt.Errorf("%w: transfer not fully approved", access.ErrConflict)
@@ -76,7 +93,7 @@ func (c Contract) CompleteTransfer(s access.Stub, id, newLineID string) (*models
 	}
 	nl := &models.CreditLine{ID: newLineID, BorrowerID: src.BorrowerID, LenderOrg: t.DestLenderOrg, PledgeIDs: append([]string(nil), src.PledgeIDs...),
 		Sanctioned: t.DestSanctioned, Drawn: src.Drawn, Status: "ACTIVE", Margin: models.Healthy, Drawdowns: map[string]int64{}}
-	_ = models.Valuate(access.Loader{S: s}, nl, c.rp(), s.TxTime(), false)
+	_ = models.Valuate(access.Loader{S: s}, nl, c.rp(), s.TxTime(), true)
 	if nl.DrawingPower < nl.Drawn {
 		return nil, fmt.Errorf("%w: destination drawing power cannot cover outstanding amount", access.ErrInvalid)
 	}

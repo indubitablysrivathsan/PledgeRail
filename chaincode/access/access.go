@@ -91,6 +91,23 @@ func Caller(s Stub, want string) (string, error) {
 	return id, nil
 }
 
+// CanRead requires the caller to be NETWORK_OPERATOR, UPI_ISSUER, or one of the allowed orgs.
+func CanRead(s Stub, allowedOrgs ...string) error {
+	if _, err := Caller(s, "NETWORK_OPERATOR"); err == nil {
+		return nil
+	}
+	if _, err := Caller(s, "UPI_ISSUER"); err == nil {
+		return nil
+	}
+	caller := s.CallerOrg()
+	for _, o := range allowedOrgs {
+		if o != "" && caller == o {
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: org %s cannot read this record", ErrUnauthorized, caller)
+}
+
 // MemStub is an in-memory Stub.
 type MemStub struct {
 	Data              map[string][]byte

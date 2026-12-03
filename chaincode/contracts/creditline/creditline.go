@@ -93,6 +93,9 @@ func (c Contract) GetCreditLine(s access.Stub, id string) (*models.CreditLine, e
 	if err != nil {
 		return nil, err
 	}
+	if err := access.CanRead(s, l.LenderOrg); err != nil {
+		return nil, err
+	}
 	if l.Status == "ACTIVE" || l.Status == "FROZEN" {
 		_ = models.Valuate(access.Loader{S: s}, l, c.rp(), s.TxTime(), true)
 	}
