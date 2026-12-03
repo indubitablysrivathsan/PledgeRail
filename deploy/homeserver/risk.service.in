@@ -1,0 +1,38 @@
+# systemd unit template for the PledgeRail risk engine (FastAPI). install.sh renders it as
+# @INSTANCE@-risk.service.
+#
+# Internal only: the API pushes prices to it on 127.0.0.1:@RISK_PORT@ and it calls back the API's
+# /api/v1/margin/revalue with the shared service key. Not routed through nginx or the tunnel.
+#
+# Logs:  journalctl -u @INSTANCE@-risk -f
+
+[Unit]
+Description=PledgeRail risk engine, instance @INSTANCE@
+After=network-online.target @INSTANCE@-api.service
+Wants=network-online.target @INSTANCE@-api.service
+
+[Service]
+Type=simple
+User=abhijith
+Group=abhijith
+WorkingDirectory=@APP_DIR@/risk-engine
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=/etc/@INSTANCE@.env
+ExecStart=@APP_DIR@/risk-engine/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port @RISK_PORT@
+
+Restart=always
+RestartSec=3
+
+IPAddressAllow=localhost
+IPAddressDeny=any
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+# Its two SQLite files (accepted price ticks, risk-event outbox) live here.
+ReadWritePaths=@DATA_DIR@
+ProtectKernelTunables=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

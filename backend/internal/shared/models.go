@@ -271,6 +271,10 @@ type LedgerTransaction struct {
 	EntityID   string    `json:"entity_id"`
 	Message    string    `json:"message,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
+	// On a real DRUNIX network: the block holding the transaction and its validation code.
+	Network        string `json:"network,omitempty"`
+	BlockNumber    uint64 `json:"block_number,omitempty"`
+	ValidationCode string `json:"validation_code,omitempty"`
 }
 
 type AuditLog struct {

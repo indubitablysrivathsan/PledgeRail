@@ -1,7 +1,7 @@
 // Package ledger defines the ledger abstraction used by the application services.
 // MockLedgerAdapter (mock.go) is a deterministic local implementation that enforces
-// the same invariants as the chaincode. FabricLedgerAdapter (fabric.go, build tag
-// "fabric") is the integration boundary for a real DRUNIX/Fabric Gateway deployment.
+// the same invariants as the chaincode. DrunixLedger (drunix.go) runs the same
+// operations as chaincode transactions on a real DRUNIX network.
 package ledger
 
 import (
@@ -26,6 +26,11 @@ type TxResult struct {
 	Operation string    `json:"operation"`
 	Message   string    `json:"message,omitempty"`
 	Timestamp time.Time `json:"timestamp"`
+	// Set by DrunixLedger: the network, the block that holds the transaction and the
+	// peers' validation code (VALID for every committed transaction).
+	Network        string `json:"network,omitempty"`
+	BlockNumber    uint64 `json:"block_number,omitempty"`
+	ValidationCode string `json:"validation_code,omitempty"`
 }
 
 // Caller is the ledger identity on whose behalf a transaction is submitted.

@@ -3,6 +3,7 @@ import { useGet, usePost } from "../../hooks/useApi";
 import { Badge, Btn, Card, ErrorMsg, Field, inputCls } from "../../components/ui";
 import { formatINR, parseINR } from "../../lib/format";
 import type { CreditLine, Payment } from "../../types";
+import { TxProofLine, useLedgerStatus } from "../../components/ledger";
 
 interface PayResult { payment: Payment; replayed: boolean }
 
@@ -16,6 +17,7 @@ export default function PaymentPage() {
   const [localErr, setLocalErr] = useState("");
   const [result, setResult] = useState<PayResult | null>(null);
   const line = lines.data?.find((l) => l.status === "ACTIVE");
+  const onDrunix = useLedgerStatus(0).data?.network === "DRUNIX";
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -48,8 +50,10 @@ export default function PaymentPage() {
             <div>Payment status returned by backend: <Badge value={result.payment.status} /></div>
             <div>Amount: {formatINR(result.payment.amount)} to {result.payment.recipient}</div>
             <div>UPI reference: {result.payment.upi_reference}</div>
-            {result.payment.ledger_tx_id && <div>Ledger transaction ID recorded by backend: <span className="font-mono">{result.payment.ledger_tx_id}</span></div>}
-            <p className="pt-2 text-xs text-slate-500">Recorded on the simulated demo ledger</p>
+            {onDrunix
+              ? <div className="pt-1"><TxProofLine txId={result.payment.ledger_tx_id} label="RecordDrawdown" /></div>
+              : <>{result.payment.ledger_tx_id && <div>Ledger transaction ID recorded by backend: <span className="font-mono">{result.payment.ledger_tx_id}</span></div>}
+                <p className="pt-2 text-xs text-slate-500">Recorded on the simulated demo ledger</p></>}
             {result.payment.reject_reason && <div className="text-red-700">Reason: {result.payment.reject_reason}</div>}
           </div>
         </Card>)}

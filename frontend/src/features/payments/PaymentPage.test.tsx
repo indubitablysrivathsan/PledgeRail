@@ -11,6 +11,7 @@ function mockFetch(paymentStatus: "SETTLED" | "REJECTED", reason?: string) {
     const body = init?.body ? JSON.parse(init.body as string) : undefined;
     calls.push({ url, body });
     if (url.endsWith("/borrower/credit-lines")) return new Response(JSON.stringify({ data: [line] }), { status: 200 });
+    if (url.endsWith("/ledger/status")) return new Response(JSON.stringify({ data: { network: "MOCK" } }), { status: 200 });
     const status = paymentStatus === "REJECTED" ? 422 : 201;
     return new Response(JSON.stringify({ data: { replayed: false, payment: { id: "p1", amount: body.amount, recipient: body.recipient, status: paymentStatus, upi_reference: "UPI123", reject_reason: reason } } }), { status });
   }));

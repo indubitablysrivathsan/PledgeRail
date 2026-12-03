@@ -20,6 +20,7 @@ export const Stat = ({ label, value, hint }: { label: string; value: ReactNode; 
 const COLORS: Record<string, string> = {
   HEALTHY: "bg-green-100 text-green-800", WATCH: "bg-yellow-100 text-yellow-800", MARGIN_CALL: "bg-orange-100 text-orange-800", LIQUIDATION: "bg-red-100 text-red-800",
   ACTIVE: "bg-green-100 text-green-800", SETTLED: "bg-green-100 text-green-800", APPROVED: "bg-green-100 text-green-800", ENDORSED: "bg-green-100 text-green-800",
+  VALID: "bg-green-100 text-green-800", COMMITTED: "bg-green-100 text-green-800",
   REJECTED: "bg-red-100 text-red-800", FAILED: "bg-red-100 text-red-800", FROZEN: "bg-red-100 text-red-800",
 };
 export const Badge = ({ value }: { value: string }) => (

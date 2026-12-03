@@ -15,6 +15,8 @@ import LenderConsole from "../features/lender/LenderConsole";
 import PublisherConsole from "../features/publisher/PublisherConsole";
 import StormDashboard from "../features/storm/StormDashboard";
 import SupervisorDashboard from "../features/supervisor/SupervisorDashboard";
+import LedgerPage from "../features/ledger/LedgerPage";
+import { LedgerBanner } from "../components/ledger";
 
 const NAV: Record<Role, { to: string; label: string }[]> = {
   BORROWER: [{ to: "/", label: "Dashboard" }, { to: "/collateral", label: "Collateral" }, { to: "/credit-lines", label: "Credit lines" }, { to: "/pay", label: "Pay (UPI)" }, { to: "/margin", label: "Margin" }, { to: "/liquidations", label: "Liquidations" }],
@@ -52,11 +54,11 @@ function Shell() {
       <header className="border-b bg-white">
         <div className="mx-auto flex max-w-6xl items-center gap-6 px-4 py-3">
           <span className="font-semibold text-indigo-700">PledgeRail</span>
-          <nav className="flex gap-4 text-sm">{NAV[user.role].map((n) => <Link key={n.to} className="hover:text-indigo-700" to={n.to}>{n.label}</Link>)}</nav>
+          <nav className="flex gap-4 text-sm">{[...NAV[user.role], { to: "/ledger", label: "DRUNIX ledger" }].map((n) => <Link key={n.to} className="hover:text-indigo-700" to={n.to}>{n.label}</Link>)}</nav>
           <span className="ml-auto text-xs text-slate-500">{user.name} · {user.role}</span>
           <button className="text-xs underline" onClick={logout}>Sign out</button>
         </div>
-        <div className="bg-amber-50 px-4 py-1 text-center text-xs text-amber-800">Prototype: mock ledger and mock UPI. Not for production use.</div>
+        <LedgerBanner />
       </header>
       <main className="mx-auto max-w-6xl p-4">
         <Routes>
@@ -68,6 +70,7 @@ function Shell() {
           <Route path="/margin" element={<RoleRoute roles={["BORROWER"]}><MarginPage /></RoleRoute>} />
           <Route path="/liquidations" element={<RoleRoute roles={["BORROWER", "LENDER"]}><LiquidationsPage /></RoleRoute>} />
           <Route path="/storm" element={<RoleRoute roles={["LENDER"]}><StormDashboard /></RoleRoute>} />
+          <Route path="/ledger" element={<LedgerPage />} />
           <Route path="/supervisor" element={<RoleRoute roles={["ADMIN"]}><SupervisorDashboard /></RoleRoute>} />
         </Routes>
       </main>

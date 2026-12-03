@@ -64,6 +64,43 @@ func (m *MockLedgerAdapter) Restore(b []byte) error {
 	return nil
 }
 
+// SyncLine overwrites a credit line's state with the authoritative values from a real
+// ledger (DrunixLedger keeps this adapter as its read model).
+func (m *MockLedgerAdapter) SyncLine(l CreditLineRecord) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if cur, ok := m.st.Lines[l.ID]; ok {
+		l.LenderOrgID, l.BorrowerID = cur.LenderOrgID, cur.BorrowerID
+	}
+	m.st.Lines[l.ID] = &l
+	for _, pid := range l.PledgeIDs {
+		if p := m.st.Pledges[pid]; p != nil {
+			p.LineID = l.ID
+		}
+	}
+	m.save()
+}
+
+// SyncLiquidation overwrites a liquidation's approval state (see SyncLine).
+func (m *MockLedgerAdapter) SyncLiquidation(q LiquidationRecord) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if cur := m.st.Liqs[q.ID]; cur != nil {
+		cur.LenderOK, cur.CustodianOK, cur.Status = q.LenderOK, q.CustodianOK, q.Status
+		m.save()
+	}
+}
+
+// LiquidationLine returns the credit line a liquidation belongs to ("" if unknown).
+func (m *MockLedgerAdapter) LiquidationLine(id string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if q := m.st.Liqs[id]; q != nil {
+		return q.LineID
+	}
+	return ""
+}
+
 func (m *MockLedgerAdapter) RegisterPublisher(orgID, key string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

@@ -39,6 +39,19 @@ type Config struct {
 	FabricKeyPath      string
 	FabricTLSCertPath  string
 	FabricChaincode    string
+
+	// LEDGER_ADAPTER_MODE=drunix: a running DRUNIX test network (npci/drunix).
+	DrunixTestNetwork string // drunix-network/test-network directory (crypto material)
+	DrunixChannel     string
+	DrunixChaincode   string
+	DrunixOrg1Peer    string // Org1 Lite Peer Gateway host:port
+	DrunixOrg2Peer    string // Org2 Lite Peer Gateway host:port
+	DrunixOrg1CP      string // Org1 committing peer host:port (block height)
+	DrunixOrg2CP      string // Org2 committing peer host:port
+	DrunixPriceSeed   string // base64 32-byte ed25519 seed for signing prices as Org1MSP
+	// PriceHeartbeat re-attests every asset's latest price this often (0 = off). The chaincode
+	// stops new drawdowns on a price older than 24 hours, so a long-running demo needs it.
+	PriceHeartbeat time.Duration
 }
 
 func get(k, d string) string {
@@ -77,6 +90,11 @@ func Load() (Config, error) {
 		FabricPeerEndpoint: get("FABRIC_PEER_ENDPOINT", ""), FabricMSPID: get("FABRIC_MSP_ID", ""), FabricChannel: get("FABRIC_CHANNEL", ""),
 		FabricCertPath: get("FABRIC_CERT_PATH", ""), FabricKeyPath: get("FABRIC_KEY_PATH", ""), FabricTLSCertPath: get("FABRIC_TLS_CERT_PATH", ""),
 		FabricChaincode: get("FABRIC_CHAINCODE", "pledgerail"),
+		DrunixTestNetwork: get("DRUNIX_TEST_NETWORK", ""), DrunixChannel: get("DRUNIX_CHANNEL", "mychannel"),
+		DrunixChaincode: get("DRUNIX_CHAINCODE", "pledgerail"), DrunixOrg1Peer: get("DRUNIX_ORG1_PEER", "localhost:7051"),
+		DrunixOrg2Peer: get("DRUNIX_ORG2_PEER", "localhost:9051"),
+		DrunixOrg1CP: get("DRUNIX_ORG1_COMMITTER", "localhost:7061"), DrunixOrg2CP: get("DRUNIX_ORG2_COMMITTER", "localhost:9061"), DrunixPriceSeed: get("DRUNIX_PUBLISHER_SEED", ""),
+		PriceHeartbeat: time.Duration(geti("PRICE_HEARTBEAT_MINUTES", 0)) * time.Minute,
 	}
 	for cls := range c.RegCapBps {
 		if v := geti("REG_CAP_BPS_"+string(cls), 0); v > 0 {

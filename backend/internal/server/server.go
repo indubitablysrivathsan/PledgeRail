@@ -73,6 +73,7 @@ type Server struct {
 func New(app *App) http.Handler {
 	s := &Server{app: app, mux: http.NewServeMux()}
 	s.routes()
+	s.ledgerRoutes()
 	return middleware.Chain(s.mux, app.Deps.Cfg.CORSOrigins)
 }
 

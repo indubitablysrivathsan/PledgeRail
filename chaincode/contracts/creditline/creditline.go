@@ -143,6 +143,44 @@ func (c Contract) RecordDrawdown(s access.Stub, id, key string, amount int64) (*
 	return l, access.PutCreditLine(s, *l)
 }
 
+// LinkPledge adds an endorsed pledge to an existing line: the "add collateral" cure for a
+// margin call. Invoked by the platform (NETWORK_OPERATOR) with the borrower's consent, like
+// CreatePledge. The pledge must belong to the line's borrower, favour the line's lender and
+// not back another line. A live line is then revalued, so a sufficient top-up cures it here.
+func (c Contract) LinkPledge(s access.Stub, lineID, pledgeID string) (*models.CreditLine, error) {
+	if _, err := access.Caller(s, "NETWORK_OPERATOR"); err != nil {
+		return nil, err
+	}
+	l, err := load(s, lineID)
+	if err != nil {
+		return nil, err
+	}
+	if l.Status == "CLOSED" {
+		return nil, fmt.Errorf("%w: line is CLOSED", access.ErrConflict)
+	}
+	p, err := access.GetPledge(s, pledgeID)
+	switch {
+	case err != nil || p.BorrowerID != l.BorrowerID:
+		return nil, fmt.Errorf("%w: pledge not found for borrower", access.ErrInvalid)
+	case p.Status != "ENDORSED":
+		return nil, fmt.Errorf("%w: pledge is not custodian-endorsed", access.ErrConflict)
+	case p.LineID != "":
+		return nil, fmt.Errorf("%w: pledge already backs a credit line", access.ErrConflict)
+	case p.LenderOrg != l.LenderOrg:
+		return nil, fmt.Errorf("%w: pledge is in favour of another lender", access.ErrUnauthorized)
+	}
+	p.LineID = l.ID
+	l.PledgeIDs = append(l.PledgeIDs, p.ID)
+	if err := access.PutPledge(s, *p); err != nil {
+		return nil, err
+	}
+	// Fabric's GetState does not return this transaction's own pledge write, so valuation
+	// reads the updated pledge through the overlay.
+	live := l.Status == "ACTIVE" || l.Status == "FROZEN"
+	_ = models.Valuate(models.OverlayReader{Base: access.Loader{S: s}, Pledges: map[string]models.Pledge{p.ID: *p}}, l, c.rp(), s.TxTime(), live)
+	return l, access.PutCreditLine(s, *l)
+}
+
 func (c Contract) RecordRepayment(s access.Stub, id string, amount int64) (*models.CreditLine, error) {
 	if _, err := access.Caller(s, "NETWORK_OPERATOR"); err != nil {
 		return nil, err

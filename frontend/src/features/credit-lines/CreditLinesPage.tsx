@@ -3,6 +3,7 @@ import { useGet, usePost } from "../../hooks/useApi";
 import { Badge, Btn, Card, ErrorMsg, Field, inputCls, Loading, MarginBadge, Stat } from "../../components/ui";
 import { formatBps, formatINR, parseINR } from "../../lib/format";
 import type { CreditLine, Org, Pledge, Portability } from "../../types";
+import { ChainCompare, useLedgerStatus } from "../../components/ledger";
 
 export default function CreditLinesPage() {
   const lines = useGet<CreditLine[]>("/api/v1/borrower/credit-lines", { refetchMs: 5000 });
@@ -14,6 +15,7 @@ export default function CreditLinesPage() {
   const complete = usePost<unknown, { id: string }>((b) => `/api/v1/portability/${b.id}/complete`);
   const [amt, setAmt] = useState<Record<string, string>>({});
   const [dest, setDest] = useState("");
+  const onDrunix = useLedgerStatus(0).data?.network === "DRUNIX";
   if (!lines.data) return <Loading />;
   return (
     <div className="space-y-4">
@@ -28,6 +30,7 @@ export default function CreditLinesPage() {
             <Stat label="LTV" value={formatBps(l.current_ltv)} />
             <Stat label="Collateral market value" value={formatINR(l.total_market_value)} />
           </div>
+          {onDrunix && <div className="mt-3"><ChainCompare line={l} /></div>}
           <div className="mt-3 text-sm text-slate-600">Linked collateral: {l.pledge_ids.map((id) => { const p = pledges.data?.find((x) => x.id === id); return p ? `${id.slice(0, 6)} (${p.status})` : id.slice(0, 6); }).join(", ") || "none"}</div>
           {l.status === "ACTIVE" && l.drawn_amount > 0 && (
             <div className="mt-3 flex items-end gap-2"><Field label="Repay (₹)"><input aria-label="Repay amount" className={inputCls} value={amt[l.id] ?? ""} onChange={(e) => setAmt({ ...amt, [l.id]: e.target.value })} /></Field>
