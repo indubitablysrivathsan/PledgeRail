@@ -48,5 +48,6 @@ func (s *Service) RecordTx(ctx context.Context, tx ledger.TxResult, entityType, 
 	}
 	id := shared.NewID()
 	_ = s.store.LedgerTxs.Put(ctx, shared.LedgerTransaction{ID: id, TxID: tx.TxID, Operation: tx.Operation, Status: string(tx.Status),
-		EntityType: entityType, EntityID: entityID, Message: tx.Message, CreatedAt: s.Now().UTC()})
+		EntityType: entityType, EntityID: entityID, Message: tx.Message, CreatedAt: s.Now().UTC(),
+		Network: tx.Network, BlockNumber: tx.BlockNumber, ValidationCode: tx.ValidationCode})
 }

@@ -14,7 +14,10 @@ import (
 	"github.com/pledgerail/backend/internal/shared/deps"
 )
 
-const ledgerSnapshotID = "00000000-0000-4000-8000-0000000000ff"
+const (
+	ledgerSnapshotID = "00000000-0000-4000-8000-0000000000ff"
+	drunixSnapshotID = "00000000-0000-4000-8000-0000000000fe"
+)
 
 // Build constructs the application graph from configuration.
 func Build(ctx context.Context, cfg config.Config) (*App, *ledger.MockLedgerAdapter, *repository.Postgres, error) {
@@ -38,25 +41,42 @@ func Build(ctx context.Context, cfg config.Config) (*App, *ledger.MockLedgerAdap
 	}
 	var led ledger.Ledger
 	var mock *ledger.MockLedgerAdapter
-	switch cfg.LedgerMode {
-	case "mock":
-		mock = ledger.NewMock()
-		mock.RP, mock.MaxPriceAge = cfg.RiskParams, cfg.MaxPriceAge
-		if snap, ok, _ := store.LedgerState.Get(ctx, ledgerSnapshotID); ok {
-			if err := mock.Restore(snap.Data); err != nil {
-				return nil, nil, nil, err
+	// local returns a mock ledger whose state is snapshotted under snapshotID. In mock mode it
+	// is the ledger; in drunix mode it is the read model kept in step with the chain.
+	local := func(snapshotID string) (*ledger.MockLedgerAdapter, error) {
+		m := ledger.NewMock()
+		m.RP, m.MaxPriceAge = cfg.RiskParams, cfg.MaxPriceAge
+		if snap, ok, _ := store.LedgerState.Get(ctx, snapshotID); ok {
+			if err := m.Restore(snap.Data); err != nil {
+				return nil, err
 			}
 		}
-		mock.Persist = func(b []byte) {
-			_ = store.LedgerState.Put(context.Background(), repository.LedgerSnapshot{ID: ledgerSnapshotID, Data: b})
+		m.Persist = func(b []byte) {
+			_ = store.LedgerState.Put(context.Background(), repository.LedgerSnapshot{ID: snapshotID, Data: b})
 		}
-		led = mock
-	case "fabric":
-		f, err := ledger.NewFabric(cfg.FabricPeerEndpoint)
+		return m, nil
+	}
+	switch cfg.LedgerMode {
+	case "mock":
+		m, err := local(ledgerSnapshotID)
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		led = f
+		mock, led = m, m
+	case "drunix", "fabric":
+		// A separate snapshot: a database seeded against the mock ledger must not be read as
+		// if its state were on the chain (re-seed when switching modes).
+		m, err := local(drunixSnapshotID)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		dl, err := ledger.NewDrunix(ledger.DrunixConfig{TestNetworkDir: cfg.DrunixTestNetwork, Channel: cfg.DrunixChannel,
+			Chaincode: cfg.DrunixChaincode, Org1Peer: cfg.DrunixOrg1Peer, Org2Peer: cfg.DrunixOrg2Peer, Org1Committer: cfg.DrunixOrg1CP, Org2Committer: cfg.DrunixOrg2CP,
+			PublisherSeed: cfg.DrunixPriceSeed}, m)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		mock, led = m, dl
 	default:
 		return nil, nil, nil, fmt.Errorf("unknown LEDGER_ADAPTER_MODE %q", cfg.LedgerMode)
 	}

@@ -172,6 +172,27 @@ func (PledgeRail) RecordRepayment(ctx ctxI, lineID string, amount int64) (string
 	return encode(creditline.Contract{}.RecordRepayment(st(ctx), lineID, amount))
 }
 
+// LinkPledge adds an endorsed pledge to an existing line (additional-collateral cure).
+func (PledgeRail) LinkPledge(ctx ctxI, lineID, pledgeID string) (string, error) {
+	return encode(creditline.Contract{}.LinkPledge(st(ctx), lineID, pledgeID))
+}
+
+// GetLedgerInfo reports which organisations the ledger knows, for client health checks.
+func (PledgeRail) GetLedgerInfo(ctx ctxI) (string, error) {
+	keys, err := st(ctx).GetStateByPrefix("org:")
+	if err != nil {
+		return "", err
+	}
+	orgs := make([]models.Org, 0, len(keys))
+	for _, k := range keys {
+		if o, err := access.Get[models.Org](st(ctx), k); err == nil {
+			orgs = append(orgs, *o)
+		}
+	}
+	b, _ := st(ctx).GetState("meta:bootstrapped")
+	return encode(map[string]any{"bootstrapped": b != nil, "organisations": orgs, "caller": st(ctx).CallerOrg()}, nil)
+}
+
 // ---- Margin ----
 
 func (PledgeRail) RevalueCreditLine(ctx ctxI, lineID string) (string, error) {

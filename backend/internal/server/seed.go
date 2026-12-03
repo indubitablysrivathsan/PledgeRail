@@ -20,7 +20,8 @@ const DemoPassword = "Demo#Pass123"
 func sid(n int) string { return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }
 
 // Seed loads deterministic demo data and runs the demo scenarios. It is idempotent:
-// it does nothing if users already exist. Requires LEDGER_ADAPTER_MODE=mock.
+// it does nothing if users already exist. Works with LEDGER_ADAPTER_MODE=mock and drunix (where
+// every ledger write below is a committed DRUNIX transaction).
 func Seed(ctx context.Context, app *App, mock *ledger.MockLedgerAdapter, out func(string, ...any)) error {
 	d := app.Deps
 	if mock == nil {
@@ -110,7 +111,7 @@ func Seed(ctx context.Context, app *App, mock *ledger.MockLedgerAdapter, out fun
 	for i, a := range assets {
 		aid[a.id] = sid(a.n)
 		must(d.Store.Assets.Put(ctx, shared.Asset{ID: sid(a.n), AssetID: a.id, AssetName: a.name, AssetClass: a.class, Currency: "INR", HaircutBps: a.hc}))
-		_, err := mock.SetAssetParams(ctx, d.Auth.Platform(), ledger.AssetParams{AssetID: a.id, HaircutBps: a.hc, RegCapBps: d.Cfg.RegCapBps[a.class]})
+		_, err := d.Ledger.SetAssetParams(ctx, d.Auth.Platform(), ledger.AssetParams{AssetID: a.id, HaircutBps: a.hc, RegCapBps: d.Cfg.RegCapBps[a.class]})
 		must(err)
 		_, _, err = app.Prices.Submit(ctx, pub, collateral.PriceRequest{AssetID: a.id, Price: a.price, Timestamp: ptr(base.Add(time.Duration(i) * time.Second))})
 		must(err)
@@ -123,7 +124,7 @@ func Seed(ctx context.Context, app *App, mock *ledger.MockLedgerAdapter, out fun
 		posN++
 		id := sid(posN)
 		bid := bor(b).UserID
-		_, err := mock.AttestHolding(ctx, ledger.Caller{OrgID: sid(10), OrgType: shared.OrgCustodian}, ledger.Holding{PositionID: id, BorrowerID: bid, AssetID: asset, CustodianOrgID: sid(10), TotalUnits: units})
+		_, err := d.Ledger.AttestHolding(ctx, ledger.Caller{OrgID: sid(10), OrgType: shared.OrgCustodian}, ledger.Holding{PositionID: id, BorrowerID: bid, AssetID: asset, CustodianOrgID: sid(10), TotalUnits: units})
 		must(err)
 		must(d.Store.Positions.Put(ctx, shared.CollateralPosition{ID: id, BorrowerID: bid, AssetID: aid[asset], CustodianID: sid(10), TotalUnits: units, LedgerReference: "attested", CreatedAt: now, UpdatedAt: now}))
 		pos[fmt.Sprintf("%d:%s", b, asset)] = id

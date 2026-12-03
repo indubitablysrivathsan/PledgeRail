@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/pledgerail/backend/internal/config"
+	"github.com/pledgerail/backend/internal/ledger"
 	"github.com/pledgerail/backend/internal/server"
 	"github.com/pledgerail/backend/migrations"
 )
@@ -37,6 +38,15 @@ func main() {
 		slog.Error("startup", "err", err)
 		os.Exit(1)
 	}
+	if dl, ok := app.Deps.Ledger.(*ledger.DrunixLedger); ok && cmd != "migrate" {
+		// Registers the founding organisations (first run) and the price publisher's key.
+		if err := dl.Bootstrap(ctx); err != nil {
+			slog.Error("drunix bootstrap", "err", err)
+			if cmd == "seed" {
+				os.Exit(1)
+			}
+		}
+	}
 	switch cmd {
 	case "migrate":
 		if pg == nil {
@@ -55,6 +65,9 @@ func main() {
 	default:
 		if cfg.SeedOnStart {
 			_ = server.Seed(ctx, app, mock, func(f string, a ...any) { slog.Info(fmt.Sprintf(f, a...)) })
+		}
+		if cfg.PriceHeartbeat > 0 {
+			go server.PriceHeartbeat(ctx, app, cfg.PriceHeartbeat)
 		}
 		srv := &http.Server{Addr: ":" + cfg.Port, Handler: server.New(app), ReadHeaderTimeout: 10 * time.Second}
 		go func() {
