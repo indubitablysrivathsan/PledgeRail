@@ -26,6 +26,9 @@ class Settings:
     price_store_path: str = field(default_factory=lambda: os.environ.get("PRICE_STORE_PATH", "data/prices.db"))
     outbox_path: str = field(default_factory=lambda: os.environ.get("RISK_OUTBOX_PATH", "data/risk_outbox.db"))
     outbox_retry_interval_s: float = field(default_factory=lambda: float(os.environ.get("OUTBOX_RETRY_INTERVAL_SECONDS", "5")))
+    max_request_bytes: int = field(default_factory=lambda: _i("MAX_REQUEST_BYTES", 5 * 1024 * 1024))
+    max_replay_ticks: int = field(default_factory=lambda: _i("MAX_REPLAY_TICKS", 100000))
+    max_active_replays: int = field(default_factory=lambda: _i("MAX_ACTIVE_REPLAYS", 2))
 
 
     def __post_init__(self):
@@ -39,3 +42,5 @@ class Settings:
             raise ValueError("PRICE_HISTORY_MAX_POINTS must be at least 2")
         if self.submit_max_attempts < 1 or self.submit_backoff_s < 0 or self.outbox_retry_interval_s <= 0:
             raise ValueError("retry attempts must be positive; retry delays must be non-negative")
+        if self.max_request_bytes < 1024 or self.max_replay_ticks < 1 or self.max_active_replays < 1:
+            raise ValueError("request and replay limits must be positive (request limit >= 1024 bytes)")

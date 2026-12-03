@@ -51,22 +51,31 @@ class CSVPriceProvider(PriceProvider):
 
     def __init__(self, text: str):
         self._by_asset: dict[str, list[Tick]] = {}
-        for row in csv.DictReader(io.StringIO(text)):
-            ts = datetime.fromisoformat(row["timestamp"].replace("Z", "+00:00"))
-            if ts.tzinfo is None:
-                ts = ts.replace(tzinfo=timezone.utc)
-            asset_id = row["asset_id"].strip()
-            if not asset_id:
-                raise ValueError("asset_id cannot be empty")
-            raw_price = float(row["price"])
-            if not math.isfinite(raw_price) or raw_price <= 0:
-                raise ValueError(f"invalid price for {asset_id}")
-            price = int(round(raw_price * PRICE_SCALE))
-            raw_volume = row.get("volume")
-            vol = float(raw_volume) if raw_volume not in (None, "") else None
-            if vol is not None and (not math.isfinite(vol) or vol < 0):
-                raise ValueError(f"invalid volume for {asset_id}")
-            self._by_asset.setdefault(asset_id, []).append(Tick(asset_id, ts, price, vol))
+        reader = csv.DictReader(io.StringIO(text))
+        required = {"timestamp", "asset_id", "price"}
+        if not reader.fieldnames or not required.issubset(reader.fieldnames):
+            raise ValueError("CSV must contain timestamp, asset_id and price columns")
+        for line, row in enumerate(reader, start=2):
+            try:
+                ts = datetime.fromisoformat(row["timestamp"].replace("Z", "+00:00"))
+                if ts.tzinfo is None:
+                    ts = ts.replace(tzinfo=timezone.utc)
+                asset_id = row["asset_id"].strip()
+                if not asset_id:
+                    raise ValueError("asset_id cannot be empty")
+                raw_price = float(row["price"])
+                if not math.isfinite(raw_price) or raw_price <= 0:
+                    raise ValueError(f"invalid price for {asset_id}")
+                price = int(round(raw_price * PRICE_SCALE))
+                raw_volume = row.get("volume")
+                vol = float(raw_volume) if raw_volume not in (None, "") else None
+                if vol is not None and (not math.isfinite(vol) or vol < 0):
+                    raise ValueError(f"invalid volume for {asset_id}")
+                self._by_asset.setdefault(asset_id, []).append(Tick(asset_id, ts, price, vol))
+            except (AttributeError, TypeError, ValueError) as e:
+                raise ValueError(f"invalid CSV row {line}: {e}") from e
+        if not self._by_asset:
+            raise ValueError("CSV contains no price observations")
 
         for asset_id, ticks in self._by_asset.items():
             ticks.sort(key=lambda t: t.timestamp)

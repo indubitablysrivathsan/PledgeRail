@@ -26,15 +26,34 @@ class ReplayManager:
         self._threads: dict[str, threading.Thread] = {}
 
     def _load(self, req: ReplayRequest) -> CSVPriceProvider:
-        if req.csv_text:
-            return CSVPriceProvider(req.csv_text)
-        if req.dataset:
-            name = os.path.basename(req.dataset)  # no path traversal
-            return CSVPriceProvider.from_file(os.path.join(self.s.replay_dir, name))
-        raise ValueError("provide dataset or csv_text")
+        if req.csv_text is not None:
+            if len(req.csv_text.encode("utf-8")) > self.s.max_request_bytes:
+                raise ValueError("CSV payload exceeds configured request limit")
+            provider = CSVPriceProvider(req.csv_text)
+        elif req.dataset:
+            if req.dataset != os.path.basename(req.dataset) or not req.dataset.lower().endswith(".csv"):
+                raise ValueError("dataset must be a CSV file name inside REPLAY_DATA_DIR")
+            path = os.path.realpath(os.path.join(self.s.replay_dir, req.dataset))
+            root = os.path.realpath(self.s.replay_dir)
+            if os.path.commonpath([root, path]) != root:
+                raise ValueError("dataset path is outside REPLAY_DATA_DIR")
+            if os.path.getsize(path) > self.s.max_request_bytes:
+                raise ValueError("dataset exceeds configured request limit")
+            provider = CSVPriceProvider.from_file(path)
+        else:
+            raise ValueError("provide exactly one of dataset or csv_text")
+        count = sum(len(provider.history(asset)) for asset in provider.assets())
+        if count > self.s.max_replay_ticks:
+            raise ValueError(f"dataset exceeds maximum of {self.s.max_replay_ticks} observations")
+        return provider
 
     def start(self, req: ReplayRequest, wait: bool = False) -> ReplayStatus:
+        active = sum(t.is_alive() for t in self._threads.values())
+        if active >= self.s.max_active_replays:
+            raise ValueError("maximum number of active replay jobs reached")
         ticks = self._load(req).all_ticks_chronological()
+        if not ticks:
+            raise ValueError("dataset contains no price observations")
         jid = uuid.uuid4().hex[:12]
         st = ReplayStatus(job_id=jid, state="PENDING", total=len(ticks))
         self.jobs[jid], self._stop[jid] = st, threading.Event()

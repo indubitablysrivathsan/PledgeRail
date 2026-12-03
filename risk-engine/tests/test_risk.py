@@ -326,17 +326,17 @@ def test_api_health_auth_and_flow(client):
     r = client.post("/api/v1/prices", json=body, headers=h)
     assert r.status_code == 200 and r.json()["status"] == "ACCEPTED" and r.json()["submission"]["status"] == "SENT"
     assert client.post("/api/v1/prices", json=body, headers=h).json()["status"] == "DUPLICATE"
-    assert client.get("/api/v1/prices/MF-DEMO-EQ").json()["prices"][-1]["price"] == 910000
+    assert client.get("/api/v1/prices/MF-DEMO-EQ", headers=h).json()["prices"][-1]["price"] == 910000
     # The seeded mock history is separated from this much newer live tick by a long gap.
     # D2 resets the volatility sample instead of treating that gap as a daily return.
-    assert client.get("/api/v1/risk/assets/MF-DEMO-EQ").json()["recommended_haircut_bps"] is None
-    assert client.get("/api/v1/risk/assets/NOPE").status_code == 404
-    assert client.get("/api/v1/risk/exposures").json()["exposures"][0]["credit_line_id"] == "L1"
+    assert client.get("/api/v1/risk/assets/MF-DEMO-EQ", headers=h).json()["recommended_haircut_bps"] is None
+    assert client.get("/api/v1/risk/assets/NOPE", headers=h).status_code == 404
+    assert client.get("/api/v1/risk/exposures", headers=h).json()["exposures"][0]["credit_line_id"] == "L1"
     assert client.post("/api/v1/risk/recalculate", json={"asset_ids": ["MF-DEMO-EQ"]}, headers=h).status_code == 200
     j = client.post("/api/v1/replay/start", json={"csv_text": CSV}, headers=h).json()
-    assert client.get(f"/api/v1/replay/{j['job_id']}").status_code == 200
+    assert client.get(f"/api/v1/replay/{j['job_id']}", headers=h).status_code == 200
     assert client.post(f"/api/v1/replay/{j['job_id']}/stop", headers=h).status_code == 200
-    assert client.post("/api/v1/replay/start", json={"dataset": "../etc/passwd"}, headers=h).status_code == 404
+    assert client.post("/api/v1/replay/start", json={"dataset": "../etc/passwd"}, headers=h).status_code == 400
 
 
 def test_price_repository_persists_and_restores_live_ticks(tmp_path):
@@ -391,7 +391,7 @@ def test_app_restart_restores_persisted_live_price(tmp_path):
     first.close()
 
     second = TestClient(create_app(s, publisher(pub_handler), StaticExposureSource([])))
-    history = second.get("/api/v1/prices/EQ-ACME").json()["prices"]
+    history = second.get("/api/v1/prices/EQ-ACME", headers=headers).json()["prices"]
     assert history[-1]["event_id"] == "restart-event"
     assert history[-1]["sequence_number"] == 42
     assert history[-1]["price"] == 1234567
@@ -459,7 +459,7 @@ def test_backend_exposure_failure_does_not_become_empty_healthy_snapshot():
 
 
 def test_exposure_endpoint_reports_unknown_ltv_and_missing_assets(client):
-    response = client.get("/api/v1/risk/exposures")
+    response = client.get("/api/v1/risk/exposures", headers={"X-Service-Key": "s3cret"})
     row = response.json()["exposures"][0]
     assert row["risk_status"] == "AVAILABLE"
     assert row["potential_breach"] is False
@@ -468,7 +468,7 @@ def test_exposure_endpoint_reports_unknown_ltv_and_missing_assets(client):
 
 def test_exposure_endpoint_returns_503_when_snapshot_unavailable(client):
     client.app.state.monitor.exposures = UnavailableExposureSource([])
-    assert client.get("/api/v1/risk/exposures").status_code == 503
+    assert client.get("/api/v1/risk/exposures", headers={"X-Service-Key": "s3cret"}).status_code == 503
 
 
 def test_exposure_endpoint_marks_missing_collateral_price_unknown(tmp_path):
@@ -478,7 +478,7 @@ def test_exposure_endpoint_marks_missing_collateral_price_unknown(tmp_path):
     ])
     app = create_app(settings(price_store_path=str(tmp_path / "prices.db")),
                      publisher(lambda r: httpx.Response(200, json={"data": {}})), StaticExposureSource([multi]))
-    row = TestClient(app).get("/api/v1/risk/exposures").json()["exposures"][0]
+    row = TestClient(app).get("/api/v1/risk/exposures", headers={"X-Service-Key": "s3cret"}).json()["exposures"][0]
     assert row["indicative_ltv_bps"] is None
     assert row["potential_breach"] is None and row["risk_status"] == "UNKNOWN"
     assert row["unknown_assets"] == ["NO-PRICE"]
@@ -486,7 +486,7 @@ def test_exposure_endpoint_marks_missing_collateral_price_unknown(tmp_path):
 
 def test_asset_risk_endpoint_returns_503_when_exposure_source_fails(client):
     client.app.state.monitor.exposures = UnavailableExposureSource([])
-    assert client.get("/api/v1/risk/assets/MF-DEMO-EQ").status_code == 503
+    assert client.get("/api/v1/risk/assets/MF-DEMO-EQ", headers={"X-Service-Key": "s3cret"}).status_code == 503
 
 
 def test_recalculate_uses_one_exposure_snapshot_for_all_assets():
@@ -601,3 +601,79 @@ def test_stress_api_requires_auth_and_returns_report(client):
     response = client.post("/api/v1/replay/stress", json=body, headers={"X-Service-Key": "s3cret"})
     assert response.status_code == 200
     assert response.json()["newly_breached_credit_lines"] == ["L1"]
+
+
+# ---- D6 API hardening and observability ----
+def test_request_id_security_headers_and_metrics(client):
+    response = client.get("/health", headers={"X-Request-ID": "test-request-42"})
+    assert response.status_code == 200
+    assert response.headers["X-Request-ID"] == "test-request-42"
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["Cache-Control"] == "no-store"
+    assert client.get("/metrics").status_code == 401
+    metrics = client.get("/metrics", headers={"X-Service-Key": "s3cret"})
+    assert metrics.status_code == 200
+    assert metrics.json()["requests"] >= 2
+    assert metrics.json()["status_codes"]["200"] >= 1
+
+
+def test_invalid_request_id_is_replaced(client):
+    response = client.get("/health", headers={"X-Request-ID": "bad\r\nheader"})
+    assert response.status_code == 200
+    assert response.headers["X-Request-ID"] != "bad\r\nheader"
+
+
+def test_request_body_size_limit(tmp_path):
+    app = create_app(settings(price_store_path=str(tmp_path / "prices.db"), max_request_bytes=1024),
+                     publisher(lambda r: httpx.Response(200, json={"data": {}})), StaticExposureSource([]))
+    response = TestClient(app).post("/api/v1/replay/start", content=b" " * 2048,
+                                    headers={"Content-Type": "application/json", "Content-Length": "2048",
+                                             "X-Service-Key": "s3cret"})
+    assert response.status_code == 413
+
+
+def test_price_history_limit_rejects_out_of_range(client):
+    h = {"X-Service-Key": "s3cret"}
+    assert client.get("/api/v1/prices/MF-DEMO-EQ?limit=0", headers=h).status_code == 422
+    assert client.get("/api/v1/prices/MF-DEMO-EQ?limit=501", headers=h).status_code == 422
+
+
+def test_replay_request_requires_exactly_one_source(client):
+    headers = {"X-Service-Key": "s3cret"}
+    assert client.post("/api/v1/replay/start", json={}, headers=headers).status_code == 422
+    assert client.post("/api/v1/replay/start", json={"dataset": "sample_prices.csv", "csv_text": CSV},
+                        headers=headers).status_code == 422
+
+
+def test_replay_resource_limits_and_dataset_extension(tmp_path):
+    from app.replay.replay import ReplayManager
+    s = settings(replay_dir=str(tmp_path), max_replay_ticks=1)
+    pub = publisher(lambda r: httpx.Response(200, json={"data": {}}))
+    manager = ReplayManager(s, StaticExposureSource([]), pub)
+    with pytest.raises(ValueError, match="maximum of 1"):
+        manager._load(ReplayRequest(csv_text=CSV))
+    with pytest.raises(ValueError, match="CSV file name"):
+        manager._load(ReplayRequest(dataset="../sample.txt"))
+
+
+def test_read_api_endpoints_require_service_auth(client):
+    assert client.get("/api/v1/prices/MF-DEMO-EQ").status_code == 401
+    assert client.get("/api/v1/risk/assets/MF-DEMO-EQ").status_code == 401
+    assert client.get("/api/v1/risk/exposures").status_code == 401
+    assert client.get("/api/v1/replay/unknown-job").status_code == 401
+
+
+def test_csv_provider_rejects_missing_columns_and_bad_rows():
+    with pytest.raises(ValueError, match="must contain"):
+        CSVPriceProvider("timestamp,asset_id\n2026-01-01T00:00:00Z,A\n")
+    with pytest.raises(ValueError, match="invalid CSV row 2"):
+        CSVPriceProvider("timestamp,asset_id,price\nnot-a-date,A,100\n")
+    with pytest.raises(ValueError, match="no price observations"):
+        CSVPriceProvider("timestamp,asset_id,price\n")
+
+
+def test_settings_reject_invalid_resource_limits():
+    with pytest.raises(ValueError, match="request and replay limits"):
+        settings(max_request_bytes=100, max_replay_ticks=100, max_active_replays=1)
+    with pytest.raises(ValueError, match="request and replay limits"):
+        settings(max_request_bytes=1024, max_replay_ticks=0, max_active_replays=1)

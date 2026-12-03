@@ -2,7 +2,7 @@ import hmac
 import logging
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Query
 
 from app.models.schemas import AssetRisk, PriceUpdate, ProcessResult, RecalcRequest, ReplayRequest, ReplayStatus, StressRequest, StressReport
 from app.monitoring.exposures import ExposureUnavailable
@@ -22,6 +22,16 @@ def health():
     return {"status": "ok"}
 
 
+@router.get("/metrics", dependencies=[Depends(service_auth)])
+def metrics(request: Request):
+    with request.app.state.metrics_lock:
+        data = dict(request.app.state.http_metrics)
+        data["status_codes"] = dict(data["status_codes"])
+    data["average_duration_ms"] = round(data["duration_ms_total"] / data["requests"], 2) if data["requests"] else 0
+    data.pop("duration_ms_total", None)
+    return data
+
+
 @router.get("/ready")
 def ready(request: Request):
     st = request.app.state
@@ -35,15 +45,15 @@ def receive_price(u: PriceUpdate, request: Request):
     return res
 
 
-@router.get("/api/v1/prices/{asset_id}")
-def get_prices(asset_id: str, request: Request, limit: int = 50):
-    h = request.app.state.store.history(asset_id, min(limit, 500))
+@router.get("/api/v1/prices/{asset_id}", dependencies=[Depends(service_auth)])
+def get_prices(asset_id: str, request: Request, limit: int = Query(default=50, ge=1, le=500)):
+    h = request.app.state.store.history(asset_id, limit)
     if not h:
         raise HTTPException(404, "unknown asset")
     return {"asset_id": asset_id, "prices": [{"timestamp": t.timestamp, "price": t.price, "volume": t.volume, "sequence_number": t.sequence_number, "event_id": t.event_id} for t in h]}
 
 
-@router.get("/api/v1/risk/assets/{asset_id}", response_model=AssetRisk)
+@router.get("/api/v1/risk/assets/{asset_id}", response_model=AssetRisk, dependencies=[Depends(service_auth)])
 def asset_risk(asset_id: str, request: Request):
     try:
         r = request.app.state.monitor.asset_risk(asset_id)
@@ -59,7 +69,7 @@ def recalc(body: RecalcRequest, request: Request):
     return request.app.state.monitor.recalculate(body.asset_ids)
 
 
-@router.get("/api/v1/risk/exposures")
+@router.get("/api/v1/risk/exposures", dependencies=[Depends(service_auth)])
 def exposures(request: Request):
     mon = request.app.state.monitor
     try:
@@ -97,7 +107,7 @@ def replay_stress(req: StressRequest, request: Request):
         raise HTTPException(400, str(e))
 
 
-@router.get("/api/v1/replay/{job_id}", response_model=ReplayStatus)
+@router.get("/api/v1/replay/{job_id}", response_model=ReplayStatus, dependencies=[Depends(service_auth)])
 def replay_get(job_id: str, request: Request):
     st = request.app.state.replay.get(job_id)
     if not st:
