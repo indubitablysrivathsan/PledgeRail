@@ -36,6 +36,39 @@ func (f fabricStub) GetStateByPrefix(prefix string) ([]string, error) {
 	return keys, nil
 }
 
+func (f fabricStub) GetPrivateData(col, k string) ([]byte, error) {
+	return f.ctx.GetStub().GetPrivateData(col, k)
+}
+
+func (f fabricStub) PutPrivateData(col, k string, v []byte) error {
+	return f.ctx.GetStub().PutPrivateData(col, k, v)
+}
+
+func (f fabricStub) GetPrivateDataByPrefix(col, prefix string) ([]string, error) {
+	it, err := f.ctx.GetStub().GetPrivateDataByRange(col, prefix, prefix+string(utf8.MaxRune))
+	if err != nil {
+		return nil, err
+	}
+	defer it.Close()
+	var keys []string
+	for it.HasNext() {
+		kv, err := it.Next()
+		if err != nil {
+			return nil, err
+		}
+		keys = append(keys, kv.Key)
+	}
+	return keys, nil
+}
+
+func (f fabricStub) SetStateValidationParameter(k string, ep []byte) error {
+	return f.ctx.GetStub().SetStateValidationParameter(k, ep)
+}
+
+func (f fabricStub) GetStateValidationParameter(k string) ([]byte, error) {
+	return f.ctx.GetStub().GetStateValidationParameter(k)
+}
+
 // TxTime is the client-set transaction timestamp. Every endorser sees the same
 // value, so contracts stay deterministic; never use time.Now in chaincode.
 func (f fabricStub) TxTime() time.Time {

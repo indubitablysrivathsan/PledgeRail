@@ -23,25 +23,41 @@ func load(s access.Stub, id string) (*models.Liquidation, *models.CreditLine, *m
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	l, err := access.Get[models.CreditLine](s, models.Key("line", q.LineID))
+	l, err := access.GetCreditLine(s, q.LineID)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	p, err := access.Get[models.Pledge](s, models.Key("pledge", q.PledgeID))
+	p, err := access.GetPledge(s, q.PledgeID)
 	return q, l, p, err
 }
 
-func (Contract) InitiateLiquidation(s access.Stub, q models.Liquidation) error {
-	if _, err := access.Caller(s, "LENDER"); err != nil {
+func (c Contract) InitiateLiquidation(s access.Stub, q models.Liquidation) error {
+	isOperator := false
+	lenderOrg, err := access.Caller(s, "LENDER")
+	if err != nil {
 		if _, err2 := access.Caller(s, "NETWORK_OPERATOR"); err2 != nil {
 			return err
 		}
+		isOperator = true
 	}
-	l, err := access.Get[models.CreditLine](s, models.Key("line", q.LineID))
+	if q.ID == "" {
+		return fmt.Errorf("%w: liquidation id required", access.ErrInvalid)
+	}
+	if b, _ := s.GetState(models.Key("liq", q.ID)); b != nil {
+		return access.ErrConflict
+	}
+	l, err := access.GetCreditLine(s, q.LineID)
 	if err != nil {
 		return err
 	}
-	p, err := access.Get[models.Pledge](s, models.Key("pledge", q.PledgeID))
+	if !isOperator && lenderOrg != l.LenderOrg {
+		return fmt.Errorf("%w: only the line's lender or network operator may initiate liquidation", access.ErrUnauthorized)
+	}
+	if l.Status != "ACTIVE" && l.Status != "FROZEN" {
+		return fmt.Errorf("%w: line is not live", access.ErrConflict)
+	}
+	_ = models.Valuate(access.Loader{S: s}, l, c.rp(), s.TxTime(), true)
+	p, err := access.GetPledge(s, q.PledgeID)
 	if err != nil || p.LineID != l.ID {
 		return fmt.Errorf("%w: pledge does not back line", access.ErrInvalid)
 	}
@@ -51,8 +67,20 @@ func (Contract) InitiateLiquidation(s access.Stub, q models.Liquidation) error {
 	if q.Units <= 0 || q.Units > p.Units {
 		return access.ErrInvalid
 	}
+	px, err := access.Get[models.PriceAttestation](s, models.Key("price", p.AssetID))
+	if err != nil || px.Price <= 0 {
+		return fmt.Errorf("%w: no attested price for asset %s", access.ErrInvalid, p.AssetID)
+	}
+	minVal := models.MinLiquidationValue(l.Drawn, l.TotalMV, c.rp().SafeBps)
+	maxUnits := models.Min(models.UnitsForValue(minVal, px.Price), p.Units)
+	if q.Units > maxUnits {
+		return fmt.Errorf("%w: units %d exceed minimum sale %d needed to restore safe LTV", access.ErrInvalid, q.Units, maxUnits)
+	}
 	q.Status, q.LenderOK, q.CustodianOK = "PROPOSED", false, false
-	return access.Put(s, models.Key("liq", q.ID), q)
+	if err := access.Put(s, models.Key("liq", q.ID), q); err != nil {
+		return err
+	}
+	return access.SetKeyEndorsement(s, models.Key("liq", q.ID), l.LenderOrg, p.CustodianOrg)
 }
 
 // ApproveLiquidation: lender and custodian must each approve (two separate endorsements).
@@ -120,7 +148,7 @@ func (c Contract) ApplyLiquidationProceeds(s access.Stub, id string) (*models.Cr
 	}
 	apply := models.Min(q.Proceeds, l.Drawn)
 	l.Drawn -= apply
-	h, err := access.Get[models.Holding](s, models.Key("holding", p.PositionID))
+	h, err := access.GetHolding(s, p.PositionID)
 	if err != nil {
 		return nil, err
 	}
@@ -139,10 +167,14 @@ func (c Contract) ApplyLiquidationProceeds(s access.Stub, id string) (*models.Cr
 	}
 	q.Status = "SETTLED"
 	_ = models.Valuate(models.OverlayReader{Base: access.Loader{S: s}, Pledges: map[string]models.Pledge{p.ID: *p}}, l, c.rp(), s.TxTime(), true)
-	for k, v := range map[string]any{models.Key("holding", h.PositionID): h, models.Key("pledge", p.ID): p, models.Key("liq", id): q, models.Key("line", l.ID): l} {
-		if err := access.Put(s, k, v); err != nil {
-			return nil, err
-		}
+	if err := access.PutHolding(s, *h); err != nil {
+		return nil, err
 	}
-	return l, nil
+	if err := access.PutPledge(s, *p); err != nil {
+		return nil, err
+	}
+	if err := access.Put(s, models.Key("liq", id), q); err != nil {
+		return nil, err
+	}
+	return l, access.PutCreditLine(s, *l)
 }
