@@ -505,3 +505,62 @@ def test_backend_exposure_source_converts_http_failure_to_unavailable():
     source = BackendExposureSource(settings(), client)
     with pytest.raises(ExposureUnavailable):
         source.exposures()
+
+
+
+def test_outbox_persists_pending_event_across_publisher_restart(tmp_path):
+    path = str(tmp_path / "outbox.db")
+    s = settings(outbox_path=path)
+    req = RevalueRequest(event_id="durable-event", asset_id="MF-DEMO-EQ", price=910000,
+                         price_timestamp=NOW, risk_metrics=RiskMetrics())
+    down = EventPublisher(s, client=httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(503))),
+                         sleep=lambda _: None)
+    assert down.publish(req).status == "FAILED"
+    assert down.outbox_status()["pending"] == 1
+
+    state = {"up": True}
+    up = EventPublisher(s, client=httpx.Client(transport=httpx.MockTransport(
+        lambda r: httpx.Response(200, json={"data": {"status": "ACCEPTED"}}))),
+        sleep=lambda _: None)
+    assert len(up.outbox) == 1
+    result = up.retry_outbox()
+    assert result[0].status == "SENT"
+    assert up.outbox_status()["pending"] == 0
+    assert up.outbox_status()["sent"] == 1
+    down.close()
+    up.close()
+
+
+def test_outbox_permanent_rejection_is_not_retried(tmp_path):
+    pub = EventPublisher(settings(outbox_path=str(tmp_path / "outbox.db")),
+                         client=httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(400))),
+                         sleep=lambda _: None)
+    req = RevalueRequest(event_id="bad-event", asset_id="MF-DEMO-EQ", price=910000,
+                         price_timestamp=NOW, risk_metrics=RiskMetrics())
+    assert pub.publish(req).status == "REJECTED"
+    assert pub.outbox_status()["pending"] == 0
+    assert pub.outbox_status()["rejected"] == 1
+    pub.close()
+
+
+
+def test_background_worker_retries_pending_events(tmp_path):
+    import time
+    path = str(tmp_path / "worker-outbox.db")
+    s = settings(outbox_path=path, outbox_retry_interval_s=0.01)
+    req = RevalueRequest(event_id="worker-event", asset_id="MF-DEMO-EQ", price=910000,
+                         price_timestamp=NOW, risk_metrics=RiskMetrics())
+    failed = EventPublisher(s, client=httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(503))),
+                            sleep=lambda _: None)
+    assert failed.publish(req).status == "FAILED"
+    failed.close()
+
+    recovered = EventPublisher(s, client=httpx.Client(transport=httpx.MockTransport(
+        lambda r: httpx.Response(200, json={"data": {"status": "ACCEPTED"}}))), sleep=lambda _: None)
+    app = create_app(s, recovered, StaticExposureSource([]))
+    with TestClient(app):
+        deadline = time.time() + 1
+        while recovered.outbox_status()["pending"] and time.time() < deadline:
+            time.sleep(0.01)
+        assert recovered.outbox_status()["pending"] == 0
+        assert recovered.outbox_status()["sent"] == 1

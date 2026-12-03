@@ -24,6 +24,8 @@ class Settings:
     price_history_file: str = field(default_factory=lambda: os.environ.get("PRICE_HISTORY_FILE", ""))
     price_history_max_points: int = field(default_factory=lambda: _i("PRICE_HISTORY_MAX_POINTS", 1000))
     price_store_path: str = field(default_factory=lambda: os.environ.get("PRICE_STORE_PATH", "data/prices.db"))
+    outbox_path: str = field(default_factory=lambda: os.environ.get("RISK_OUTBOX_PATH", "data/risk_outbox.db"))
+    outbox_retry_interval_s: float = field(default_factory=lambda: float(os.environ.get("OUTBOX_RETRY_INTERVAL_SECONDS", "5")))
 
 
     def __post_init__(self):
@@ -35,3 +37,5 @@ class Settings:
             raise ValueError("VOL_WINDOW must be at least 2 and VOL_MAX_GAP_DAYS at least 2")
         if self.price_history_max_points < 2:
             raise ValueError("PRICE_HISTORY_MAX_POINTS must be at least 2")
+        if self.submit_max_attempts < 1 or self.submit_backoff_s < 0 or self.outbox_retry_interval_s <= 0:
+            raise ValueError("retry attempts must be positive; retry delays must be non-negative")

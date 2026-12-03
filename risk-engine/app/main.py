@@ -1,3 +1,5 @@
+import asyncio
+from contextlib import asynccontextmanager
 import json
 import logging
 import sys
@@ -26,8 +28,34 @@ def create_app(settings: Settings | None = None, publisher: EventPublisher | Non
     h = logging.StreamHandler(sys.stdout)
     h.setFormatter(JsonFormatter())
     logging.basicConfig(level=logging.INFO, handlers=[h], force=True)
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        async def retry_loop():
+            while True:
+                await asyncio.sleep(s.outbox_retry_interval_s)
+                try:
+                    results = await asyncio.to_thread(pub.retry_outbox)
+                    if results:
+                        logging.getLogger("risk.publisher").info(
+                            "outbox retry cycle processed=%d pending=%d", len(results), pub.outbox_status()["pending"])
+                except Exception:
+                    logging.getLogger("risk.publisher").exception("outbox retry cycle failed")
+
+        task = asyncio.create_task(retry_loop())
+        app.state.outbox_task = task
+        try:
+            yield
+        finally:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+            pub.close()
+
     app = FastAPI(title="PledgeRail Risk Engine", version="0.1.0",
-                  description="Monitors prices and requests revaluation. Never mutates ledger or financial state.")
+                  description="Monitors prices and requests revaluation. Never mutates ledger or financial state.",
+                  lifespan=lifespan)
     store = PriceStore(max_age_s=s.max_price_age_s, max_points=s.price_history_max_points)
     repository = PriceRepository(s.price_store_path)
     if provider:
@@ -47,6 +75,7 @@ def create_app(settings: Settings | None = None, publisher: EventPublisher | Non
     app.state.monitor = MonitoringService(s, store, exp, pub, repository=repository)
     app.state.replay = ReplayManager(s, exp, pub)
     app.include_router(router)
+
     return app
 
 

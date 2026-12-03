@@ -25,7 +25,7 @@ def health():
 @router.get("/ready")
 def ready(request: Request):
     st = request.app.state
-    return {"status": "ready", "assets_tracked": len(st.store.assets()), "outbox_pending": len(st.publisher.outbox)}
+    return {"status": "ready", "assets_tracked": len(st.store.assets()), "outbox": st.publisher.outbox_status()}
 
 
 @router.post("/api/v1/prices", response_model=ProcessResult, dependencies=[Depends(service_auth)])
@@ -101,3 +101,9 @@ def replay_stop(job_id: str, request: Request):
     if not st:
         raise HTTPException(404, "unknown job")
     return st
+
+
+
+@router.get("/api/v1/operations/outbox", dependencies=[Depends(service_auth)])
+def outbox_status(request: Request):
+    return request.app.state.publisher.outbox_status()
