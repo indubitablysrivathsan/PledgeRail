@@ -6,7 +6,7 @@ from app.analytics import metrics as an
 from app.config.settings import Settings
 from app.event_publisher.publisher import EventPublisher
 from app.models.schemas import AssetRisk, PRICE_SCALE, PriceUpdate, ProcessResult, RevalueRequest, RiskMetrics
-from app.monitoring.exposures import ExposureSource
+from app.monitoring.exposures import ExposureSource, ExposureUnavailable
 from app.pricing.store import PriceRejected, PriceStore
 from app.pricing.repository import PriceRepository
 from app.providers.base import Tick
@@ -25,7 +25,9 @@ class MonitoringService:
         self.volumes: dict[str, list[Optional[float]]] = {}
 
     # ---- risk metrics for one asset ----
-    def asset_risk(self, asset_id: str) -> AssetRisk:
+    def asset_risk(self, asset_id: str, snapshot=None) -> AssetRisk:
+        if snapshot is None:
+            snapshot = self.exposures.exposures()
         h = self.store.history(asset_id)
         daily: dict[date, Tick] = {}
         for tick in h:
@@ -34,8 +36,7 @@ class MonitoringService:
         dates = sorted(daily)
         closes = [daily[d] for d in dates]
         prices = [t.price / PRICE_SCALE for t in closes]
-        vol_ticks = closes
-        gap_reset = False
+        vol_ticks, gap_reset = closes, False
         for i in range(len(closes) - 1, 0, -1):
             if (dates[i] - dates[i - 1]).days > self.s.vol_max_gap_days:
                 vol_ticks, gap_reset = closes[i:], True
@@ -43,11 +44,9 @@ class MonitoringService:
         vol = an.historical_volatility([t.price / PRICE_SCALE for t in vol_ticks], self.s.vol_window)
         liq = an.liquidity_score([t.volume for t in closes])
         dd = an.current_drawdown(prices) if prices else None
-        classes = {p.asset_class for e in self.exposures.exposures() for p in e.positions if p.asset_id == asset_id}
+        classes = {p.asset_class for e in snapshot for p in e.positions if p.asset_id == asset_id}
         cls = next(iter(classes)) if len(classes) == 1 else None
-        haircut = None
-        if cls in hc.DEFAULTS and vol is not None:
-            haircut = hc.haircut_bps(cls, vol, liq)
+        haircut = hc.haircut_bps(cls, vol, liq) if cls in hc.DEFAULTS and vol is not None else None
         return AssetRisk(asset_id=asset_id, asset_class=cls, latest_price=h[-1].price if h else None,
                          observations=len(closes), volatility_observations=len(vol_ticks), sampling_gap_reset=gap_reset,
                          volatility_bps=None if vol is None else int(round(vol * 10000)),
@@ -55,24 +54,45 @@ class MonitoringService:
                          recommended_haircut_bps=haircut, liquidity_score=liq)
 
     # ---- exposure analysis ----
-    def affected(self, asset_id: str):
-        return [e for e in self.exposures.exposures() if any(p.asset_id == asset_id for p in e.positions)]
+    def affected(self, asset_id: str, snapshot=None):
+        snapshot = self.exposures.exposures() if snapshot is None else snapshot
+        return [e for e in snapshot if any(p.asset_id == asset_id for p in e.positions)]
 
-    def indicative_ltv_bps(self, exposure, haircut_unused: int = 0) -> Optional[int]:
+    def indicative_ltv_bps(self, exposure) -> Optional[int]:
+        if exposure.drawn <= 0:
+            return 0
         mv = 0
         for p in exposure.positions:
             last = self.store.latest(p.asset_id)
             if last is None:
                 return None
-            mv += p.units * last.price // (1_000_000 * PRICE_SCALE // 100)  # paise
-        if exposure.drawn <= 0:
-            return 0
-        return 10**6 if mv <= 0 else exposure.drawn * 10000 // mv
+            mv += p.units * last.price // 100_000_000  # paise; backend ValueDivisor
+        if mv <= 0:
+            return 1_000_000
+        return min(1_000_000, exposure.drawn * 10000 // mv)
 
-    def potentially_breached(self, asset_id: str) -> tuple[list[str], list[str]]:
-        aff = self.affected(asset_id)
-        breached = [e.credit_line_id for e in aff if (self.indicative_ltv_bps(e) or 0) >= self.s.watch_bps]
-        return [e.credit_line_id for e in aff], breached
+    def exposure_analysis(self, asset_id: str, snapshot):
+        affected = self.affected(asset_id, snapshot)
+        breached, unknown = [], []
+        for e in affected:
+            ltv = self.indicative_ltv_bps(e)
+            if ltv is None:
+                unknown.append(e.credit_line_id)
+            elif ltv >= self.s.watch_bps:
+                breached.append(e.credit_line_id)
+        return [e.credit_line_id for e in affected], breached, unknown
+
+    def potentially_breached(self, asset_id: str, snapshot=None) -> tuple[list[str], list[str]]:
+        snapshot = self.exposures.exposures() if snapshot is None else snapshot
+        affected, breached, _ = self.exposure_analysis(asset_id, snapshot)
+        return affected, breached
+
+    def _snapshot(self):
+        try:
+            return self.exposures.exposures(), True
+        except ExposureUnavailable:
+            log.exception("exposure snapshot unavailable")
+            return [], False
 
     # ---- main pathway ----
     def handle_price(self, u: PriceUpdate, volume: Optional[float] = None, now: Optional[datetime] = None) -> ProcessResult:
@@ -87,29 +107,41 @@ class MonitoringService:
         if self.repository and not self.repository.save(tick):
             return ProcessResult(event_id=u.event_id, status="DUPLICATE", reason="event already persisted")
         self.store.add(tick)
-        risk = self.asset_risk(u.asset_id)
-        affected, breached = self.potentially_breached(u.asset_id)
+        snapshot, available = self._snapshot()
+        risk = self.asset_risk(u.asset_id, snapshot)
+        affected, breached, unknown = self.exposure_analysis(u.asset_id, snapshot)
+        potential = None if not available or unknown else bool(breached)
         m = RiskMetrics(volatility_bps=risk.volatility_bps, recommended_haircut_bps=risk.recommended_haircut_bps,
-                        drawdown_bps=risk.drawdown_bps, potential_breach=bool(breached))
+                        drawdown_bps=risk.drawdown_bps, potential_breach=potential)
         req = RevalueRequest(event_id=u.event_id, asset_id=u.asset_id, price=u.price, price_timestamp=ts,
                              affected_credit_line_ids=affected, risk_metrics=m, source="risk-engine")
         sub = self.publisher.publish(req, dry_run=self.dry_run)
-        res = ProcessResult(event_id=u.event_id, status="ACCEPTED", affected_credit_line_ids=affected, potentially_breached=breached, metrics=m, submission=sub)
+        res = ProcessResult(event_id=u.event_id, status="ACCEPTED", affected_credit_line_ids=affected,
+                            potentially_breached=breached, metrics=m, submission=sub,
+                            exposure_status="AVAILABLE" if available else "UNAVAILABLE", unknown_credit_line_ids=unknown)
         self._seen[u.event_id] = res
         return res
 
     def recalculate(self, asset_ids: list[str]) -> list[ProcessResult]:
-        """Re-run analysis on the latest known price of each asset (new event id per call)."""
+        """Re-run analysis on latest prices using one consistent exposure snapshot."""
+        snapshot, available = self._snapshot()
         out = []
         for a in asset_ids or self.store.assets():
             t = self.store.latest(a)
             if not t:
                 continue
-            affected, breached = self.potentially_breached(a)
-            r = self.asset_risk(a)
-            m = RiskMetrics(volatility_bps=r.volatility_bps, recommended_haircut_bps=r.recommended_haircut_bps, drawdown_bps=r.drawdown_bps, potential_breach=bool(breached))
+            affected, breached, unknown = self.exposure_analysis(a, snapshot)
+            r = self.asset_risk(a, snapshot)
+            potential = None if not available or unknown else bool(breached)
+            m = RiskMetrics(volatility_bps=r.volatility_bps, recommended_haircut_bps=r.recommended_haircut_bps,
+                            drawdown_bps=r.drawdown_bps, potential_breach=potential)
             eid = f"recalc-{a}-{int(datetime.now(timezone.utc).timestamp()*1000)}"
-            req = RevalueRequest(event_id=eid, asset_id=a, price=t.price, price_timestamp=t.timestamp, affected_credit_line_ids=affected, risk_metrics=m)
-            out.append(ProcessResult(event_id=eid, status="ACCEPTED", affected_credit_line_ids=affected, potentially_breached=breached, metrics=m,
-                                     submission=self.publisher.publish(req, dry_run=self.dry_run)))
+            req = RevalueRequest(event_id=eid, asset_id=a, price=t.price, price_timestamp=t.timestamp,
+                                 affected_credit_line_ids=affected, risk_metrics=m)
+            out.append(ProcessResult(event_id=eid, status="ACCEPTED", affected_credit_line_ids=affected,
+                                     potentially_breached=breached, metrics=m,
+                                     submission=self.publisher.publish(req, dry_run=self.dry_run),
+                                     exposure_status="AVAILABLE" if available else "UNAVAILABLE",
+                                     unknown_credit_line_ids=unknown))
         return out
+

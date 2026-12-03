@@ -34,15 +34,15 @@ class RevalueRequest(BaseModel):
 
 
 class Position(BaseModel):
-    asset_id: str
-    units: int  # micro-units
-    asset_class: str
+    asset_id: str = Field(min_length=1)
+    units: int = Field(gt=0)  # micro-units
+    asset_class: str = Field(min_length=1)
 
 
 class Exposure(BaseModel):
-    credit_line_id: str
-    drawn: int  # paise
-    sanctioned: int
+    credit_line_id: str = Field(min_length=1)
+    drawn: int = Field(ge=0)  # paise
+    sanctioned: int = Field(ge=0)
     positions: list[Position]
 
 
@@ -61,6 +61,8 @@ class ProcessResult(BaseModel):
     potentially_breached: list[str] = []
     metrics: Optional[RiskMetrics] = None
     submission: Optional[SubmissionResult] = None
+    exposure_status: Optional[Literal["AVAILABLE", "UNAVAILABLE"]] = None
+    unknown_credit_line_ids: list[str] = []
 
 
 class AssetRisk(BaseModel):

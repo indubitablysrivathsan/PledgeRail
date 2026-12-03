@@ -12,6 +12,7 @@ coverage/
 /backend/api
 
 risk-engine/data/
+risk-engine/*.md
 
 # DRUNIX demo and chaincode packaging
 network/demo/.demo/

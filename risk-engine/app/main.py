@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from app.api.routes import router
 from app.config.settings import Settings
 from app.event_publisher.publisher import EventPublisher
-from app.monitoring.exposures import BackendExposureSource, ExposureSource, SafeExposureSource, StaticExposureSource
+from app.monitoring.exposures import BackendExposureSource, ExposureSource, StaticExposureSource
 from app.monitoring.monitor import MonitoringService
 from app.pricing.store import PriceStore
 from app.pricing.repository import PriceRepository
@@ -41,7 +41,7 @@ def create_app(settings: Settings | None = None, publisher: EventPublisher | Non
     for asset_id in {t.asset_id for t in ticks}:
         store.seed(sorted((t for t in ticks if t.asset_id == asset_id), key=lambda t: (t.timestamp, t.sequence_number)))
     pub = publisher or EventPublisher(s)
-    exp = exposures or SafeExposureSource(StaticExposureSource.from_file(s.exposure_file) if s.exposure_file else BackendExposureSource(s))
+    exp = exposures or (StaticExposureSource.from_file(s.exposure_file) if s.exposure_file else BackendExposureSource(s))
     app.state.settings, app.state.store, app.state.publisher = s, store, pub
     app.state.price_repository = repository
     app.state.monitor = MonitoringService(s, store, exp, pub, repository=repository)

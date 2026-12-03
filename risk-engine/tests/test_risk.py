@@ -397,3 +397,111 @@ def test_app_restart_restores_persisted_live_price(tmp_path):
     assert history[-1]["price"] == 1234567
     assert second.post("/api/v1/prices", json=body, headers=headers).json()["status"] == "DUPLICATE"
     second.close()
+
+
+# ---- D3 exposure snapshot integrity ----
+class CountingExposureSource(StaticExposureSource):
+    def __init__(self, items):
+        super().__init__(items)
+        self.calls = 0
+
+    def exposures(self):
+        self.calls += 1
+        return super().exposures()
+
+
+class UnavailableExposureSource(StaticExposureSource):
+    def exposures(self):
+        from app.monitoring.exposures import ExposureUnavailable
+        raise ExposureUnavailable("backend timeout")
+
+
+def test_handle_price_uses_one_exposure_snapshot():
+    source = CountingExposureSource([exposure()])
+    s = settings()
+    m = MonitoringService(s, PriceStore(), source, publisher(lambda r: httpx.Response(200, json={"data": {}})))
+    result = m.handle_price(upd(100 * P), now=NOW)
+    assert result.exposure_status == "AVAILABLE"
+    assert source.calls == 1
+
+
+def test_missing_collateral_price_is_unknown_not_healthy():
+    ex = Exposure(credit_line_id="L-MULTI", drawn=18_000_000, sanctioned=20_000_000, positions=[
+        Position(asset_id="MF-DEMO-EQ", units=2_000_000_000, asset_class="MUTUAL_FUND"),
+        Position(asset_id="GOLD-1G", units=1_000_000, asset_class="GOLD"),
+    ])
+    m, _ = monitor(exposures=[ex])
+    result = m.handle_price(upd(100 * P), now=NOW)
+    assert result.affected_credit_line_ids == ["L-MULTI"]
+    assert result.potentially_breached == []
+    assert result.unknown_credit_line_ids == ["L-MULTI"]
+    assert result.metrics.potential_breach is None
+
+
+def test_multiple_credit_lines_sharing_asset_are_analyzed_independently():
+    ex = [exposure("L-HIGH", drawn=19_000_000), exposure("L-LOW", drawn=5_000_000)]
+    m, _ = monitor(exposures=ex)
+    result = m.handle_price(upd(100 * P), now=NOW)
+    assert result.affected_credit_line_ids == ["L-HIGH", "L-LOW"]
+    assert result.potentially_breached == ["L-HIGH"]
+    assert result.metrics.potential_breach is True
+
+
+def test_backend_exposure_failure_does_not_become_empty_healthy_snapshot():
+    m, pub = monitor(exposures=[])
+    m.exposures = UnavailableExposureSource([])
+    result = m.handle_price(upd(100 * P), now=NOW)
+    assert result.status == "ACCEPTED"
+    assert result.exposure_status == "UNAVAILABLE"
+    assert result.metrics.potential_breach is None
+    assert result.affected_credit_line_ids == []
+    assert result.submission.status == "SENT"
+
+
+def test_exposure_endpoint_reports_unknown_ltv_and_missing_assets(client):
+    response = client.get("/api/v1/risk/exposures")
+    row = response.json()["exposures"][0]
+    assert row["risk_status"] == "AVAILABLE"
+    assert row["potential_breach"] is False
+    assert row["unknown_assets"] == []
+
+
+def test_exposure_endpoint_returns_503_when_snapshot_unavailable(client):
+    client.app.state.monitor.exposures = UnavailableExposureSource([])
+    assert client.get("/api/v1/risk/exposures").status_code == 503
+
+
+def test_exposure_endpoint_marks_missing_collateral_price_unknown(tmp_path):
+    multi = Exposure(credit_line_id="L-MULTI", drawn=18_000_000, sanctioned=20_000_000, positions=[
+        Position(asset_id="MF-DEMO-EQ", units=2_000_000_000, asset_class="MUTUAL_FUND"),
+        Position(asset_id="NO-PRICE", units=1_000_000, asset_class="GOLD"),
+    ])
+    app = create_app(settings(price_store_path=str(tmp_path / "prices.db")),
+                     publisher(lambda r: httpx.Response(200, json={"data": {}})), StaticExposureSource([multi]))
+    row = TestClient(app).get("/api/v1/risk/exposures").json()["exposures"][0]
+    assert row["indicative_ltv_bps"] is None
+    assert row["potential_breach"] is None and row["risk_status"] == "UNKNOWN"
+    assert row["unknown_assets"] == ["NO-PRICE"]
+
+
+def test_asset_risk_endpoint_returns_503_when_exposure_source_fails(client):
+    client.app.state.monitor.exposures = UnavailableExposureSource([])
+    assert client.get("/api/v1/risk/assets/MF-DEMO-EQ").status_code == 503
+
+
+def test_recalculate_uses_one_exposure_snapshot_for_all_assets():
+    source = CountingExposureSource([exposure()])
+    s = settings()
+    store = PriceStore()
+    store.seed([Tick("MF-DEMO-EQ", NOW, 100 * P), Tick("EQ-ACME", NOW, 500 * P)])
+    m = MonitoringService(s, store, source, publisher(lambda r: httpx.Response(200, json={"data": {}})))
+    m.recalculate(["MF-DEMO-EQ", "EQ-ACME"])
+    assert source.calls == 1
+
+
+def test_backend_exposure_source_converts_http_failure_to_unavailable():
+    from app.monitoring.exposures import BackendExposureSource, ExposureUnavailable
+    client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(503)))
+    source = BackendExposureSource(settings(), client)
+    with pytest.raises(ExposureUnavailable):
+        source.exposures()
