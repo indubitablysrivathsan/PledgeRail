@@ -13,6 +13,7 @@ Real-time collateral management and secured UPI credit-line platform on a shared
 | Live on DRUNIX (every write is a chaincode transaction) | https://pledgerail2.abhijith-sriram.in |
 | Presentation | [`docs/ASTRAS_Drunix_Hackathon.pptx`](docs/ASTRAS_Drunix_Hackathon.pptx) |
 | Repository | https://github.com/indubitablysrivathsan/PledgeRail |
+| Architecture diagram | [`docs/diagrams/pledgerail-architecture-1920x1080.png`](docs/diagrams/pledgerail-architecture-1920x1080.png) (source: [`architecture.html`](docs/diagrams/architecture.html)) |
 | Technical reference | [`docs/TECHNICAL.md`](docs/TECHNICAL.md) |
 | DRUNIX evidence | [`network/demo/evidence/`](network/demo/evidence/) and [`docs/DRUNIX_BENCHMARK.md`](docs/DRUNIX_BENCHMARK.md) |
 
@@ -22,8 +23,12 @@ Sign in to either live site with any account under [Demo credentials](#demo-cred
 Pledge → custodian endorsement → lender activates credit line → UPI drawdown (backend + ledger enforce drawing power) → price change → revaluation → margin call → cure (repay / add collateral) or partial liquidation → repayment releases collateral → portability to another lender.
 
 ## Architecture
+
+![PledgeRail system architecture](docs/diagrams/pledgerail-architecture-1920x1080.png)
+
+In short:
 ```
- React/TS ──HTTP──> Go modular monolith ──ledger interface──> MockLedgerAdapter | FabricLedgerAdapter (reference only)
+ React/TS ──HTTP──> Go modular monolith ──ledger interface──> MockLedgerAdapter | DrunixLedger (DRUNIX via Fabric Gateway)
                       │   │  ▲                                          │
                       │   │  └── POST /margin/revalue (service key) ──┐ │ chaincode/ (6 contracts, separate module)
                       │   └── YugabyteDB (projection)  KeyDB (cache)  │

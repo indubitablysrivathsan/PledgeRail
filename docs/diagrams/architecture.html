@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PledgeRail · System architecture</title>
+<style>
+  :root {
+    --bg: #0a1020; --ink: #e8edf7; --muted: #9aa8c2; --faint: #66748f;
+    --line: rgba(255,255,255,0.10); --card: rgba(255,255,255,0.045);
+    --users: #c4b5fd; --edge: #fdba74; --web: #7dd3fc; --api: #a5b4fc;
+    --data: #5eead4; --risk: #fcd34d; --drunix: #6ee7b7; --cc: #bef264;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; }
+  body {
+    font-family: "Segoe UI", "Inter", system-ui, sans-serif; color: var(--ink);
+    background:
+      radial-gradient(1200px 700px at 78% 30%, rgba(52, 211, 153, 0.10), transparent 60%),
+      radial-gradient(1000px 650px at 30% 40%, rgba(129, 140, 248, 0.12), transparent 60%),
+      radial-gradient(900px 500px at 50% 110%, rgba(251, 191, 36, 0.07), transparent 60%),
+      var(--bg);
+    position: relative;
+  }
+  svg.wires { position: absolute; inset: 0; z-index: 1; }
+  .abs { position: absolute; z-index: 2; }
+  .frame { position: absolute; z-index: 0; border: 1px dashed rgba(255,255,255,0.16); border-radius: 22px; background: rgba(255,255,255,0.015); }
+  .frame-label { position: absolute; z-index: 2; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; font-weight: 700; }
+  .frame-label span { color: var(--faint); font-weight: 600; letter-spacing: 0.04em; text-transform: none; font-size: 13px; margin-left: 8px; }
+  .card { position: absolute; z-index: 2; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px; backdrop-filter: blur(2px); }
+  .card h3 { font-size: 17px; font-weight: 650; letter-spacing: 0.01em; display: flex; align-items: center; gap: 9px; }
+  .card h3 .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: 0 0 12px currentColor; background: currentColor; }
+  .card h3 small { font-size: 12.5px; font-weight: 500; color: var(--muted); margin-left: 2px; }
+  .card p { font-size: 13px; color: var(--muted); line-height: 1.38; margin-top: 4px; }
+  .chips { display: grid; gap: 7px; margin-top: 9px; }
+  .chip { font-size: 12.5px; line-height: 1.3; padding: 6px 9px; border-radius: 9px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); color: #d7deeb; }
+  .chip b { color: var(--ink); font-weight: 650; }
+  .role { display: flex; gap: 10px; align-items: flex-start; padding: 9px 0; border-top: 1px solid rgba(255,255,255,0.06); }
+  .role:first-of-type { border-top: 0; }
+  .avatar { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: #0a1020; flex: none; }
+  .role div b { display: block; font-size: 14px; font-weight: 650; }
+  .role div span { font-size: 12px; color: var(--muted); line-height: 1.3; }
+  .mini { font-size: 12.5px; padding: 7px 10px; border-radius: 9px; background: rgba(110, 231, 183, 0.07); border: 1px solid rgba(110, 231, 183, 0.22); margin-top: 7px; color: #d5f5e8; line-height: 1.25; }
+  .mini b { color: #ecfdf5; }
+  .mini em { font-style: normal; color: var(--muted); font-size: 11.5px; float: right; }
+  .step { position: absolute; z-index: 2; border-radius: 12px; padding: 10px 11px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.10); }
+  .step .n { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 12.5px; font-weight: 800; color: #0a1020; margin-right: 6px; vertical-align: middle; }
+  .step b { font-size: 14.5px; vertical-align: middle; }
+  .step p { font-size: 12.5px; color: var(--muted); line-height: 1.34; margin-top: 6px; }
+  .stat { position: absolute; z-index: 2; border-radius: 12px; padding: 10px 14px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.10); }
+  .stat .v { font-size: 34px; font-weight: 750; letter-spacing: -0.01em; color: var(--drunix); line-height: 1.1; }
+  .stat .k { font-size: 12.5px; color: var(--muted); margin-top: 3px; line-height: 1.3; }
+  .lbl { position: absolute; z-index: 3; font-size: 11.5px; color: var(--muted); background: var(--bg); padding: 1px 6px; border-radius: 6px; white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<!-- ======================================================= header -->
+<div class="abs" style="left:40px; top:26px;">
+  <div style="font-size:36px; font-weight:750; letter-spacing:-0.01em;">PledgeRail <span style="color:var(--faint); font-weight:500;">· system architecture</span></div>
+  <div style="font-size:16.5px; color:var(--muted); margin-top:4px;">Pledged investments become a UPI credit line. Every rule is a smart contract on a shared, permissioned DRUNIX ledger that the custodian, the lender and the UPI issuer all endorse.</div>
+</div>
+<div class="abs" style="right:40px; top:34px; text-align:right; font-size:13px; color:var(--muted); line-height:1.5;">
+  github.com/indubitablysrivathsan/PledgeRail<br>
+  <span style="color:var(--drunix);">●</span> pledgerail2.abhijith-sriram.in (DRUNIX) &nbsp; <span style="color:var(--api);">●</span> pledgerail-drunix.abhijith-sriram.in (mock)
+</div>
+
+<!-- ======================================================= frames -->
+<div class="frame" style="left:250px; top:130px; width:950px; height:648px;"></div>
+<div class="frame-label" style="left:270px; top:140px; color:var(--edge);">Homeserver<span>Ubuntu 26.04 · systemd · every service bound to 127.0.0.1</span></div>
+<div class="frame" style="left:1220px; top:130px; width:660px; height:648px; border-color: rgba(110,231,183,0.35); background: rgba(52,211,153,0.03);"></div>
+<div class="frame-label" style="left:1240px; top:140px; color:var(--drunix);">DRUNIX network<span>npci/drunix · channel mychannel · Docker</span></div>
+
+<!-- ======================================================= wires -->
+<svg class="wires" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <defs>
+    <marker id="a-edge" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#fdba74"/></marker>
+    <marker id="a-web" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#7dd3fc"/></marker>
+    <marker id="a-api" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#a5b4fc"/></marker>
+    <marker id="a-risk" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#fcd34d"/></marker>
+    <marker id="a-data" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#5eead4"/></marker>
+    <marker id="a-dx" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#6ee7b7"/></marker>
+    <marker id="a-step" markerWidth="9" markerHeight="9" refX="7.5" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#8b9bb8"/></marker>
+  </defs>
+  <g fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <!-- participants -> Cloudflare -> cloudflared (into the server) -> nginx -->
+    <path d="M132,602 V614" stroke="#fdba74" marker-end="url(#a-edge)"/>
+    <path d="M226,716 H262" stroke="#fdba74" marker-end="url(#a-edge)"/>
+    <path d="M362,660 V552" stroke="#fdba74" marker-end="url(#a-edge)"/>
+    <!-- nginx -> web app (static) and API (/api) -->
+    <path d="M460,400 H476 Q484,400 484,392 V231 Q484,223 492,223 H500" stroke="#7dd3fc" marker-end="url(#a-web)"/>
+    <path d="M460,480 H476 Q484,480 484,488 V492 Q484,500 492,500 H500" stroke="#a5b4fc" marker-end="url(#a-api)"/>
+    <!-- web <-> api -->
+    <path d="M700,272 V284" stroke="#7dd3fc" marker-end="url(#a-web)"/>
+    <path d="M740,286 V274" stroke="#a5b4fc" marker-end="url(#a-api)"/>
+    <!-- api -> postgres / keydb -->
+    <path d="M700,562 V572" stroke="#5eead4" marker-end="url(#a-data)"/>
+    <path d="M1050,562 V572" stroke="#5eead4" marker-end="url(#a-data)"/>
+    <!-- api <-> risk engine (corridor between the data stores) -->
+    <path d="M893,562 V650" stroke="#fcd34d" marker-end="url(#a-risk)"/>
+    <path d="M907,652 V566" stroke="#fcd34d" stroke-dasharray="5 4" marker-end="url(#a-risk)"/>
+    <!-- DrunixLedger -> both orgs' Lite Peer gateways -->
+    <path d="M1182,490 H1196 Q1206,490 1206,480 V196 Q1206,186 1216,186 H1388 V198" stroke="#6ee7b7" stroke-width="2.6" marker-end="url(#a-dx)"/>
+    <path d="M1388,186 H1708 V198" stroke="#6ee7b7" stroke-width="2.6" marker-end="url(#a-dx)"/>
+    <!-- peers <-> orderer -->
+    <path d="M1330,488 V500" stroke="#6ee7b7" marker-end="url(#a-dx)"/>
+    <path d="M1446,502 V490" stroke="#6ee7b7" marker-end="url(#a-dx)"/>
+    <path d="M1650,488 V500" stroke="#6ee7b7" marker-end="url(#a-dx)"/>
+    <path d="M1766,502 V490" stroke="#6ee7b7" marker-end="url(#a-dx)"/>
+    <!-- lifecycle steps -->
+    <path d="M224,921 H238" stroke="#8b9bb8" marker-end="url(#a-step)"/>
+    <path d="M412,921 H426" stroke="#8b9bb8" marker-end="url(#a-step)"/>
+    <path d="M600,921 H614" stroke="#8b9bb8" marker-end="url(#a-step)"/>
+    <path d="M788,921 H802" stroke="#8b9bb8" marker-end="url(#a-step)"/>
+    <path d="M976,921 H990" stroke="#8b9bb8" marker-end="url(#a-step)"/>
+  </g>
+</svg>
+
+<!-- wire labels -->
+<div class="lbl" style="left:140px; top:598px; background:transparent;">HTTPS</div>
+<div class="lbl" style="left:226px; top:694px;">tunnel</div>
+<div class="lbl" style="left:750px; top:270px; background:transparent;">REST + JWT on the same origin</div>
+<div class="lbl" style="left:1452px; top:166px; background:transparent; color:#a7f3d0; font-weight:600;">Fabric Gateway · gRPC + TLS</div>
+
+<!-- ======================================================= users -->
+<div class="card" style="left:40px; top:130px; width:184px; height:470px;">
+  <h3 style="color:var(--users);"><span class="dot"></span><span style="color:var(--ink);">Participants</span></h3>
+  <div style="margin-top:8px;">
+    <div class="role"><div class="avatar" style="background:#c4b5fd;">B</div><div><b>Borrower</b><span>pledges, pays over UPI</span></div></div>
+    <div class="role"><div class="avatar" style="background:#a5b4fc;">L</div><div><b>Lender</b><span>sanctions lines, approves sales</span></div></div>
+    <div class="role"><div class="avatar" style="background:#93c5fd;">C</div><div><b>Custodian</b><span>attests and endorses</span></div></div>
+    <div class="role"><div class="avatar" style="background:#fcd34d;">P</div><div><b>Price publisher</b><span>signs market prices</span></div></div>
+    <div class="role"><div class="avatar" style="background:#6ee7b7;">U</div><div><b>UPI issuer</b><span>records each debit</span></div></div>
+    <div class="role"><div class="avatar" style="background:#fda4af;">S</div><div><b>Supervisor</b><span>audits everything</span></div></div>
+  </div>
+</div>
+
+<!-- ======================================================= edge -->
+<div class="card" style="left:40px; top:620px; width:184px; height:150px; border-color:rgba(253,186,116,0.35);">
+  <h3 style="color:var(--edge);"><span class="dot"></span><span style="color:var(--ink);">Cloudflare edge</span></h3>
+  <p>TLS, DNS, HTTPS only. Both sites are subdomains on one tunnel.</p>
+</div>
+<div class="card" style="left:268px; top:662px; width:190px; height:108px; border-color:rgba(253,186,116,0.35);">
+  <h3 style="color:var(--edge);"><span class="dot"></span><span style="color:var(--ink);">cloudflared</span></h3>
+  <p>outbound tunnel: no open ports on the server</p>
+</div>
+<div class="card" style="left:268px; top:356px; width:190px; height:190px; border-color:rgba(253,186,116,0.35);">
+  <h3 style="color:var(--edge);"><span class="dot"></span><span style="color:var(--ink);">nginx</span></h3>
+  <p>serves the built web app and proxies <b style="color:var(--ink)">/api</b>. Strict CSP, HSTS, HTTPS redirect, login rate limit per visitor.</p>
+</div>
+<div class="card" style="left:268px; top:176px; width:190px; height:166px;">
+  <h3 style="color:var(--edge);"><span class="dot"></span><span style="color:var(--ink);">Two instances</span></h3>
+  <div class="chips" style="grid-template-columns:1fr;">
+    <div class="chip"><b>pledgerail2</b><br>DRUNIX ledger<br>ports 8133–8135</div>
+    <div class="chip"><b>pledgerail-drunix</b><br>mock ledger · 8130–8132</div>
+  </div>
+</div>
+
+<!-- ======================================================= web app -->
+<div class="card" style="left:506px; top:176px; width:674px; height:94px; border-color:rgba(125,211,252,0.35);">
+  <h3 style="color:var(--web);"><span class="dot"></span><span style="color:var(--ink);">Web app</span><small>React 18 · TypeScript · Vite · Tailwind · TanStack Query</small></h3>
+  <div class="chips" style="grid-template-columns:repeat(7, auto); justify-content:start;">
+    <div class="chip">Borrower</div><div class="chip">Lender</div><div class="chip">Storm watch</div><div class="chip">Custodian</div><div class="chip">Publisher</div><div class="chip">Supervisor</div><div class="chip" style="border-color:rgba(110,231,183,0.4); color:#d1fae5;">DRUNIX ledger</div>
+  </div>
+</div>
+
+<!-- ======================================================= api -->
+<div class="card" style="left:506px; top:288px; width:674px; height:272px; border-color:rgba(165,180,252,0.40);">
+  <h3 style="color:var(--api);"><span class="dot"></span><span style="color:var(--ink);">API</span><small>Go · modular monolith · integer money (paise, micro-units, bps)</small></h3>
+  <div class="chips" style="grid-template-columns:repeat(3, 1fr);">
+    <div class="chip"><b>Auth</b> · JWT · PBKDF2 · RBAC</div>
+    <div class="chip"><b>Collateral</b> · pledges · consent</div>
+    <div class="chip"><b>Credit lines</b> · sanction · repay</div>
+    <div class="chip"><b>UPI payments</b> · idempotent</div>
+    <div class="chip"><b>Margin</b> · revalue · cure</div>
+    <div class="chip"><b>Liquidation</b> · two approvals</div>
+    <div class="chip"><b>Portability</b> · atomic transfer</div>
+    <div class="chip"><b>Views</b> · lender · supervisor</div>
+    <div class="chip"><b>Audit</b> · notifications</div>
+  </div>
+  <div style="margin-top:9px; font-size:12px; color:var(--faint); letter-spacing:0.08em; text-transform:uppercase; font-weight:700;">Ledger interface</div>
+  <div style="display:grid; grid-template-columns: 1fr 1.45fr; gap:8px; margin-top:5px;">
+    <div class="chip" style="border-color:rgba(165,180,252,0.35);"><b>MockLedgerAdapter</b><br><span style="color:var(--muted);">in-process, same rules</span></div>
+    <div class="chip" style="border-color:rgba(110,231,183,0.5); background:rgba(52,211,153,0.10);"><b style="color:#d1fae5;">DrunixLedger</b> · Fabric Gateway<br><span style="color:#a7f3d0;">ed25519 prices · chain decides · read model synced</span></div>
+  </div>
+</div>
+
+<!-- ======================================================= data -->
+<div class="card" style="left:506px; top:576px; width:374px; height:66px; border-color:rgba(94,234,212,0.35);">
+  <h3 style="color:var(--data);"><span class="dot"></span><span style="color:var(--ink);">PostgreSQL 18</span></h3>
+  <p>read model · audit log · idempotency keys · ledger receipts</p>
+</div>
+<div class="card" style="left:920px; top:576px; width:260px; height:66px; border-color:rgba(94,234,212,0.35);">
+  <h3 style="color:var(--data);"><span class="dot"></span><span style="color:var(--ink);">KeyDB</span></h3>
+  <p>optional price-history cache</p>
+</div>
+
+<!-- ======================================================= risk engine -->
+<div class="card" style="left:506px; top:656px; width:674px; height:114px; border-color:rgba(252,211,77,0.38);">
+  <h3 style="color:var(--risk);"><span class="dot"></span><span style="color:var(--ink);">Risk engine</span><small>Python · FastAPI · gets every price, asks the API to revalue, never changes a balance</small></h3>
+  <div class="chips" style="grid-template-columns:repeat(3, 1fr);">
+    <div class="chip"><b>Real history</b> · Nifty · Sensex · AMFI</div>
+    <div class="chip"><b>Haircut</b> = floor + 2.33σ√h + liquidity add-on</div>
+    <div class="chip"><b>Crash replay</b> · Mar&nbsp;2020 · 4&nbsp;Jun&nbsp;2024</div>
+  </div>
+</div>
+
+<!-- ======================================================= DRUNIX orgs -->
+<div class="card" style="left:1240px; top:204px; width:300px; height:282px; border-color:rgba(110,231,183,0.40);">
+  <h3 style="color:var(--drunix);"><span class="dot"></span><span style="color:var(--ink);">Org1MSP</span></h3>
+  <p style="margin-top:2px;">custodian · price publisher · network operator</p>
+  <div class="mini"><b>Lite Peer</b> · endorses, Gateway <em>:7051</em></div>
+  <div class="mini"><b>Committing peer</b> · stores blocks <em>:7061</em></div>
+  <div class="mini"><b>VSCC server</b> · validation <em>:7071</em></div>
+  <div class="mini"><b>YugabyteDB</b> · state database</div>
+  <div class="mini"><b>KeyDB</b> · private-data transient store</div>
+</div>
+<div class="card" style="left:1560px; top:204px; width:300px; height:282px; border-color:rgba(110,231,183,0.40);">
+  <h3 style="color:var(--drunix);"><span class="dot"></span><span style="color:var(--ink);">Org2MSP</span></h3>
+  <p style="margin-top:2px;">lender · UPI issuer</p>
+  <div class="mini"><b>Lite Peer</b> · endorses, Gateway <em>:9051</em></div>
+  <div class="mini"><b>Committing peer</b> · stores blocks <em>:9061</em></div>
+  <div class="mini"><b>VSCC server</b> · validation <em>:9071</em></div>
+  <div class="mini"><b>YugabyteDB</b> · state database</div>
+  <div class="mini"><b>KeyDB</b> · private-data transient store</div>
+</div>
+<div class="card" style="left:1240px; top:506px; width:620px; height:50px; padding:12px 16px; border-color:rgba(110,231,183,0.40); background:rgba(52,211,153,0.06);">
+  <div style="font-size:15px;"><b>Raft ordering service</b> <span style="color:var(--muted); font-size:13px;">· orders endorsed transactions · cuts a block every 2 s · batches up to 5,000</span></div>
+</div>
+
+<!-- ======================================================= chaincode -->
+<div class="card" style="left:1240px; top:566px; width:620px; height:206px; border-color:rgba(190,242,100,0.40); background:rgba(190,242,100,0.035);">
+  <h3 style="color:var(--cc);"><span class="dot"></span><span style="color:var(--ink);">PledgeRail chaincode</span><small>Go · runs on both orgs' peers · checks every rule itself</small></h3>
+  <div class="chips" style="grid-template-columns:repeat(3, 1fr);">
+    <div class="chip"><b>Pledge</b> · reserve units, no double&nbsp;pledge</div>
+    <div class="chip"><b>Credit line</b> · limit checked per payment</div>
+    <div class="chip"><b>Price oracle</b> · signed, fresh, in order</div>
+    <div class="chip"><b>Margin</b> · 46 / 52 / 60%, safe&nbsp;40%</div>
+    <div class="chip"><b>Liquidation</b> · minimum sale, 2&nbsp;approvals</div>
+    <div class="chip"><b>Portability</b> · atomic, all parties</div>
+  </div>
+  <p style="margin-top:9px; color:#d9f99d; font-size:12.5px;">Private data <b style="color:#ecfccb;">pdc_holdings · pdc_loans</b>: identity and limits only for members, salted hashes on public state. Key-level endorsement on pledges, liquidations, transfers.</p>
+</div>
+
+<!-- ======================================================= bottom: payment lifecycle -->
+<div class="card" style="left:40px; top:800px; width:1160px; height:240px;">
+  <h3 style="color:var(--drunix);"><span class="dot"></span><span style="color:var(--ink);">Life of a UPI payment on DRUNIX</span><small>about 2 s from submit to a confirmed block</small></h3>
+</div>
+<div class="step" style="left:56px; top:846px; width:166px; height:150px;"><span class="n" style="background:#c4b5fd;">1</span><b>Pay</b><p>Borrower pays over UPI with an idempotency key; a retry can't charge twice.</p></div>
+<div class="step" style="left:244px; top:846px; width:166px; height:150px;"><span class="n" style="background:#a5b4fc;">2</span><b>Propose</b><p>API sends RecordDrawdown as the UPI issuer (Org2MSP) to the Gateway.</p></div>
+<div class="step" style="left:432px; top:846px; width:166px; height:150px;"><span class="n" style="background:#6ee7b7;">3</span><b>Endorse ×2</b><p>Both orgs revalue at the latest price; over the limit or in margin call is refused here.</p></div>
+<div class="step" style="left:620px; top:846px; width:166px; height:150px;"><span class="n" style="background:#6ee7b7;">4</span><b>Order</b><p>The Raft orderer puts it in the next block (at most 2&nbsp;s).</p></div>
+<div class="step" style="left:808px; top:846px; width:166px; height:150px;"><span class="n" style="background:#6ee7b7;">5</span><b>Commit</b><p>VSCC validates; committing peers store it; CommitStatus confirmed on both orgs.</p></div>
+<div class="step" style="left:996px; top:846px; width:188px; height:150px;"><span class="n" style="background:#7dd3fc;">6</span><b>Prove</b><p>Read model takes the chain's numbers; the receipt shows the block number and VALID.</p></div>
+<div class="abs" style="left:56px; top:1006px; font-size:12.5px; color:var(--muted);">Refused at step 3? It never reaches a block, and the borrower sees the chaincode's own reason.</div>
+
+<!-- ======================================================= bottom: numbers -->
+<div class="card" style="left:1220px; top:800px; width:660px; height:240px;">
+  <h3 style="color:var(--drunix);"><span class="dot"></span><span style="color:var(--ink);">Proven on DRUNIX</span><small>evidence and benchmark are in the repository</small></h3>
+</div>
+<div class="stat" style="left:1236px; top:846px; width:306px; height:88px;"><div class="v">200 / 200</div><div class="k">sequential UPI drawdowns committed VALID</div></div>
+<div class="stat" style="left:1558px; top:846px; width:306px; height:88px;"><div class="v">2.07 s</div><div class="k">mean submit → confirmed commit (p95 2.08 s)</div></div>
+<div class="stat" style="left:1236px; top:944px; width:306px; height:84px;"><div class="v" style="font-size:30px;">15 VALID</div><div class="k">Priya end-to-end run, blocks 6–20, private data</div></div>
+<div class="stat" style="left:1558px; top:944px; width:306px; height:84px;"><div class="v" style="font-size:30px;">0 floats</div><div class="k">money in paise, units in micro-units, rates in bps</div></div>
+
+</body>
+</html>
