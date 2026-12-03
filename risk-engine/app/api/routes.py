@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
-from app.models.schemas import AssetRisk, PriceUpdate, ProcessResult, RecalcRequest, ReplayRequest, ReplayStatus
+from app.models.schemas import AssetRisk, PriceUpdate, ProcessResult, RecalcRequest, ReplayRequest, ReplayStatus, StressRequest, StressReport
 from app.monitoring.exposures import ExposureUnavailable
 
 log = logging.getLogger("risk.api")
@@ -81,6 +81,16 @@ def exposures(request: Request):
 def replay_start(req: ReplayRequest, request: Request):
     try:
         return request.app.state.replay.start(req)
+    except FileNotFoundError:
+        raise HTTPException(404, "dataset not found")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.post("/api/v1/replay/stress", response_model=StressReport, dependencies=[Depends(service_auth)])
+def replay_stress(req: StressRequest, request: Request):
+    try:
+        return request.app.state.replay.stress(req)
     except FileNotFoundError:
         raise HTTPException(404, "dataset not found")
     except ValueError as e:

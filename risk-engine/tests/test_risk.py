@@ -564,3 +564,40 @@ def test_background_worker_retries_pending_events(tmp_path):
             time.sleep(0.01)
         assert recovered.outbox_status()["pending"] == 0
         assert recovered.outbox_status()["sent"] == 1
+
+
+def test_stress_replay_reports_new_breaches_without_publishing():
+    from app.models.schemas import StressRequest
+
+    calls = []
+    pub = publisher(lambda r: calls.append(r) or httpx.Response(200, json={"data": {}}))
+    rm = ReplayManager(settings(), StaticExposureSource([exposure()]), pub, sleep=lambda x: None)
+    csv_text = "timestamp,asset_id,price,volume\n2026-02-02T09:30:00Z,MF-DEMO-EQ,100,100000\n"
+    report = rm.stress(StressRequest(csv_text=csv_text, shock_bps=1000))
+
+    assert report.assets_tested == 1
+    assert report.baseline_breached_credit_lines == []
+    assert report.stressed_breached_credit_lines == ["L1"]
+    assert report.newly_breached_credit_lines == ["L1"]
+    assert report.assets[0].baseline_price == 100 * P
+    assert report.assets[0].stressed_price == 90 * P
+    assert calls == []
+
+
+def test_stress_rejects_empty_dataset_and_invalid_shock():
+    from app.models.schemas import StressRequest
+
+    rm = ReplayManager(settings(), StaticExposureSource([]), publisher(lambda r: httpx.Response(200)), sleep=lambda x: None)
+    with pytest.raises(ValueError):
+        rm.stress(StressRequest(csv_text="timestamp,asset_id,price\n", shock_bps=500))
+    with pytest.raises(Exception):
+        StressRequest(csv_text=CSV, shock_bps=10000)
+
+
+def test_stress_api_requires_auth_and_returns_report(client):
+    csv_text = "timestamp,asset_id,price,volume\n2026-02-02T09:30:00Z,MF-DEMO-EQ,100,100000\n"
+    body = {"csv_text": csv_text, "shock_bps": 1000}
+    assert client.post("/api/v1/replay/stress", json=body).status_code == 401
+    response = client.post("/api/v1/replay/stress", json=body, headers={"X-Service-Key": "s3cret"})
+    assert response.status_code == 200
+    assert response.json()["newly_breached_credit_lines"] == ["L1"]

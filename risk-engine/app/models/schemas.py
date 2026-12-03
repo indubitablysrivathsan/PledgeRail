@@ -100,3 +100,32 @@ class ReplayStatus(BaseModel):
     rejected: int = 0
     breaches: int = 0
     error: Optional[str] = None
+
+
+class StressRequest(BaseModel):
+    dataset: Optional[str] = Field(None, description="file name inside REPLAY_DATA_DIR")
+    csv_text: Optional[str] = Field(None, description="inline CSV with timestamp,asset_id,price[,volume]")
+    shock_bps: int = Field(ge=1, lt=10000, description="uniform collateral price decline applied after the historical replay")
+
+
+class StressAssetResult(BaseModel):
+    asset_id: str
+    baseline_price: int
+    stressed_price: int
+    baseline_breached_credit_lines: list[str] = []
+    stressed_breached_credit_lines: list[str] = []
+    baseline_haircut_bps: Optional[int] = None
+    stressed_haircut_bps: Optional[int] = None
+    baseline_drawdown_bps: Optional[int] = None
+    stressed_drawdown_bps: Optional[int] = None
+
+
+class StressReport(BaseModel):
+    shock_bps: int
+    assets_tested: int
+    baseline_breached_credit_lines: list[str] = []
+    stressed_breached_credit_lines: list[str] = []
+    newly_breached_credit_lines: list[str] = []
+    unknown_credit_lines: list[str] = []
+    assets: list[StressAssetResult] = []
+    note: str = "Simulation only. No events are submitted to the Go backend and no ledger state is changed."
