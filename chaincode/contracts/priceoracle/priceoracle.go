@@ -21,6 +21,9 @@ func (Contract) RegisterPublisher(s access.Stub, org string, pub ed25519.PublicK
 	if _, err := access.Caller(s, "NETWORK_OPERATOR"); err != nil {
 		return err
 	}
+	if org == "" || len(pub) != ed25519.PublicKeySize {
+		return fmt.Errorf("%w: invalid publisher org or ed25519 key", access.ErrInvalid)
+	}
 	return access.Put(s, models.Key("pubkey", org), []byte(pub))
 }
 
@@ -53,6 +56,9 @@ func (c Contract) SubmitPrice(s access.Stub, p models.PriceAttestation) error {
 	key, err := access.Get[[]byte](s, models.Key("pubkey", org))
 	if err != nil || len(*key) != ed25519.PublicKeySize || !ed25519.Verify(ed25519.PublicKey(*key), CanonicalPrice(p), p.Signature) {
 		return fmt.Errorf("%w: invalid price signature", access.ErrInvalid)
+	}
+	if p.AssetID == "" {
+		return fmt.Errorf("%w: asset_id required", access.ErrInvalid)
 	}
 	if p.Price <= 0 {
 		return fmt.Errorf("%w: price must be positive", access.ErrInvalid)

@@ -43,11 +43,13 @@ export default function PaymentPage() {
         </form>
       </Card>
       {result && (
-        <Card title="Result">
+        <Card title="Payment receipt">
           <div data-testid="payment-result" className="space-y-1 text-sm">
-            <div>Status: <Badge value={result.payment.status} /></div>
+            <div>Payment status returned by backend: <Badge value={result.payment.status} /></div>
             <div>Amount: {formatINR(result.payment.amount)} to {result.payment.recipient}</div>
             <div>UPI reference: {result.payment.upi_reference}</div>
+            {result.payment.ledger_tx_id && <div>Ledger transaction ID recorded by backend: <span className="font-mono">{result.payment.ledger_tx_id}</span></div>}
+            <p className="pt-2 text-xs text-slate-500">Recorded on the simulated demo ledger</p>
             {result.payment.reject_reason && <div className="text-red-700">Reason: {result.payment.reject_reason}</div>}
           </div>
         </Card>)}

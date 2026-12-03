@@ -17,7 +17,7 @@ func (c Contract) rp() models.RiskParams {
 }
 
 func load(s access.Stub, id string) (*models.CreditLine, error) {
-	return access.Get[models.CreditLine](s, models.Key("line", id))
+	return access.GetCreditLine(s, id)
 }
 
 func (c Contract) CreateCreditLine(s access.Stub, l models.CreditLine) error {
@@ -28,12 +28,12 @@ func (c Contract) CreateCreditLine(s access.Stub, l models.CreditLine) error {
 	if l.Sanctioned <= 0 || len(l.PledgeIDs) == 0 {
 		return access.ErrInvalid
 	}
-	if b, _ := s.GetState(models.Key("line", l.ID)); b != nil {
+	if b, _ := s.GetState(models.PublicKey("line", l.ID)); b != nil {
 		return access.ErrConflict
 	}
 	pledges := make([]*models.Pledge, 0, len(l.PledgeIDs))
 	for _, id := range l.PledgeIDs {
-		p, err := access.Get[models.Pledge](s, models.Key("pledge", id))
+		p, err := access.GetPledge(s, id)
 		if err != nil || p.BorrowerID != l.BorrowerID || p.Status != "ENDORSED" || p.LineID != "" || p.LenderOrg != l.LenderOrg {
 			return fmt.Errorf("%w: pledge %s not eligible", access.ErrConflict, id)
 		}
@@ -41,13 +41,13 @@ func (c Contract) CreateCreditLine(s access.Stub, l models.CreditLine) error {
 	}
 	for _, p := range pledges {
 		p.LineID = l.ID
-		if err := access.Put(s, models.Key("pledge", p.ID), p); err != nil {
+		if err := access.PutPledge(s, *p); err != nil {
 			return err
 		}
 	}
 	l.Status, l.Margin, l.Drawn, l.Drawdowns = "PENDING", models.Healthy, 0, map[string]int64{}
 	_ = models.Valuate(access.Loader{S: s}, &l, c.rp(), s.TxTime(), false)
-	return access.Put(s, models.Key("line", l.ID), l)
+	return access.PutCreditLine(s, l)
 }
 
 func (c Contract) lenderOp(s access.Stub, id string, f func(*models.CreditLine) error) (*models.CreditLine, error) {
@@ -61,7 +61,7 @@ func (c Contract) lenderOp(s access.Stub, id string, f func(*models.CreditLine) 
 	if err := f(l); err != nil {
 		return nil, err
 	}
-	return l, access.Put(s, models.Key("line", id), l)
+	return l, access.PutCreditLine(s, *l)
 }
 
 func (c Contract) ActivateCreditLine(s access.Stub, id string) (*models.CreditLine, error) {
@@ -88,8 +88,18 @@ func (c Contract) FreezeCreditLine(s access.Stub, id string) (*models.CreditLine
 	})
 }
 
-func (Contract) GetCreditLine(s access.Stub, id string) (*models.CreditLine, error) {
-	return load(s, id)
+func (c Contract) GetCreditLine(s access.Stub, id string) (*models.CreditLine, error) {
+	l, err := load(s, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := access.CanRead(s, l.LenderOrg); err != nil {
+		return nil, err
+	}
+	if l.Status == "ACTIVE" || l.Status == "FROZEN" {
+		_ = models.Valuate(access.Loader{S: s}, l, c.rp(), s.TxTime(), true)
+	}
+	return l, nil
 }
 
 // RecordDrawdown is invoked by the UPI issuer; replays of an idempotency key are no-ops.
@@ -130,7 +140,7 @@ func (c Contract) RecordDrawdown(s access.Stub, id, key string, amount int64) (*
 	l.Drawn += amount
 	l.Drawdowns[key] = amount
 	_ = models.Valuate(access.Loader{S: s}, l, c.rp(), s.TxTime(), true)
-	return l, access.Put(s, models.Key("line", id), l)
+	return l, access.PutCreditLine(s, *l)
 }
 
 func (c Contract) RecordRepayment(s access.Stub, id string, amount int64) (*models.CreditLine, error) {
@@ -146,5 +156,5 @@ func (c Contract) RecordRepayment(s access.Stub, id string, amount int64) (*mode
 	}
 	l.Drawn -= amount
 	_ = models.Valuate(access.Loader{S: s}, l, c.rp(), s.TxTime(), true)
-	return l, access.Put(s, models.Key("line", id), l)
+	return l, access.PutCreditLine(s, *l)
 }

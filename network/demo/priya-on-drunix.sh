@@ -7,7 +7,7 @@
 #
 # Before running:
 #   1. In the DRUNIX test network:  ./network.sh up createChannel -s yugabyte
-#   2. Deploy:  ./network.sh deployCC -ccn pledgerail -ccp <repo>/chaincode -ccl go
+#   2. Deploy:  ./network.sh deployCC -ccn pledgerail -ccp <repo>/chaincode -ccl go -cccg <repo>/chaincode/collections_config.json
 #   3. From anywhere:  DRUNIX_TN=<path to drunix/drunix-network/test-network> ./priya-on-drunix.sh
 #
 # Roles on the stock two-organisation network:

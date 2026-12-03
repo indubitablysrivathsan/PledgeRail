@@ -13,14 +13,16 @@ import MarginPage from "../features/margin/MarginPage";
 import LiquidationsPage from "../features/liquidation/LiquidationsPage";
 import LenderConsole from "../features/lender/LenderConsole";
 import PublisherConsole from "../features/publisher/PublisherConsole";
+import StormDashboard from "../features/storm/StormDashboard";
+import SupervisorDashboard from "../features/supervisor/SupervisorDashboard";
 
 const NAV: Record<Role, { to: string; label: string }[]> = {
   BORROWER: [{ to: "/", label: "Dashboard" }, { to: "/collateral", label: "Collateral" }, { to: "/credit-lines", label: "Credit lines" }, { to: "/pay", label: "Pay (UPI)" }, { to: "/margin", label: "Margin" }, { to: "/liquidations", label: "Liquidations" }],
-  LENDER: [{ to: "/", label: "Lender console" }, { to: "/liquidations", label: "Liquidations" }],
+  LENDER: [{ to: "/", label: "Lender console" }, { to: "/storm", label: "Storm watch" }, { to: "/liquidations", label: "Liquidations" }],
   CUSTODIAN: [{ to: "/", label: "Custodian console" }],
   PRICE_PUBLISHER: [{ to: "/", label: "Price publisher" }],
   UPI_ISSUER: [{ to: "/", label: "Overview" }],
-  ADMIN: [{ to: "/", label: "Overview" }],
+  ADMIN: [{ to: "/supervisor", label: "Supervisor" }],
 };
 
 function Home() {
@@ -30,6 +32,7 @@ function Home() {
     case "LENDER": return <LenderConsole />;
     case "CUSTODIAN": return <CustodianConsole />;
     case "PRICE_PUBLISHER": return <PublisherConsole />;
+    case "ADMIN": return <Navigate to="/supervisor" replace />;
     default: return <p className="text-sm text-slate-600">Signed in as {user?.role}. This role has no console in the prototype UI; use the API.</p>;
   }
 }
@@ -64,6 +67,8 @@ function Shell() {
           <Route path="/pay" element={<RoleRoute roles={["BORROWER"]}><PaymentPage /></RoleRoute>} />
           <Route path="/margin" element={<RoleRoute roles={["BORROWER"]}><MarginPage /></RoleRoute>} />
           <Route path="/liquidations" element={<RoleRoute roles={["BORROWER", "LENDER"]}><LiquidationsPage /></RoleRoute>} />
+          <Route path="/storm" element={<RoleRoute roles={["LENDER"]}><StormDashboard /></RoleRoute>} />
+          <Route path="/supervisor" element={<RoleRoute roles={["ADMIN"]}><SupervisorDashboard /></RoleRoute>} />
         </Routes>
       </main>
     </div>

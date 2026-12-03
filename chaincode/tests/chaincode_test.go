@@ -3,6 +3,7 @@ package tests
 import (
 	"crypto/ed25519"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -326,5 +327,179 @@ func TestPortabilityConsistency(t *testing.T) {
 	}
 	if _, err := pc.CompleteTransfer(e.s.As("plat"), "t1", "l3"); !is(err, access.ErrConflict) {
 		t.Fatal("transfer completed twice")
+	}
+}
+
+func TestPrivateStateLayoutAndHashIntegrity(t *testing.T) {
+	e := setup(t)
+	e.activeLine(4000*U, 20_000_000)
+	_, _ = (creditline.Contract{}).RecordDrawdown(e.s.As("upi"), "l1", "secret-idem-key", 1_000_000)
+
+	// Public state must use *_pub keys and must not leak borrower ID, sanctioned limit, or drawdown keys.
+	for _, pubKey := range []string{"holding_pub:pos", "pledge_pub:p1", "line_pub:l1"} {
+		raw, ok := e.s.Data[pubKey]
+		if !ok {
+			t.Fatalf("missing public state key %s", pubKey)
+		}
+		s := string(raw)
+		if strings.Contains(s, `"borrower_id"`) || strings.Contains(s, `"sanctioned"`) || strings.Contains(s, "secret-idem-key") {
+			t.Fatalf("public state %s leaked private fields: %s", pubKey, s)
+		}
+	}
+
+	// Private data collections must hold the split private records.
+	if _, ok := e.s.PrivateData[models.CollectionHoldings]["holding_priv:pos"]; !ok {
+		t.Fatal("missing private holding in pdc_holdings")
+	}
+	for _, privKey := range []string{"pledge_priv:p1", "line_priv:l1", "pledgeb:b:p1"} {
+		if _, ok := e.s.PrivateData[models.CollectionLoans][privKey]; !ok {
+			t.Fatalf("missing private record %s in pdc_loans", privKey)
+		}
+	}
+
+	// Tampering with private data must fail the salted hash check on read.
+	e.s.PrivateData[models.CollectionLoans]["line_priv:l1"] = []byte(`{"id":"l1","borrower_id":"attacker","sanctioned":999,"salt":"bad"}`)
+	if _, err := (creditline.Contract{}).GetCreditLine(e.s, "l1"); !is(err, access.ErrConflict) {
+		t.Fatalf("expected hash mismatch ErrConflict, got %v", err)
+	}
+}
+
+func TestPrivateCollectionUnauthorizedAccess(t *testing.T) {
+	e := setup(t)
+	e.activeLine(4000*U, 20_000_000)
+
+	// Enforce collection membership matching collections_config.json.
+	e.s.CollectionMembers = map[string]map[string]bool{
+		models.CollectionHoldings: {"plat": true, "cust": true, "lendA": true},
+		models.CollectionLoans:    {"plat": true, "cust": true, "lendA": true, "upi": true},
+	}
+
+	// Price publisher is not a member of either private collection.
+	if _, err := (pledge.Contract{}).GetPledge(e.s.As("pub"), "p1"); !is(err, access.ErrUnauthorized) {
+		t.Fatalf("expected ErrUnauthorized for pub reading pdc_loans, got %v", err)
+	}
+	if _, err := (creditline.Contract{}).GetCreditLine(e.s.As("pub"), "l1"); !is(err, access.ErrUnauthorized) {
+		t.Fatalf("expected ErrUnauthorized for pub reading credit line, got %v", err)
+	}
+	if _, err := e.s.As("pub").GetPrivateData(models.CollectionHoldings, "holding_priv:pos"); !is(err, access.ErrUnauthorized) {
+		t.Fatalf("expected ErrUnauthorized for pub reading pdc_holdings, got %v", err)
+	}
+	if err := e.s.As("pub").PutPrivateData(models.CollectionLoans, "hack", []byte("1")); !is(err, access.ErrUnauthorized) {
+		t.Fatalf("expected ErrUnauthorized for pub writing pdc_loans, got %v", err)
+	}
+
+	// Members of pdc_holdings and pdc_loans (e.g. lendA / Org2MSP) can read both.
+	if _, err := e.s.As("lendA").GetPrivateData(models.CollectionHoldings, "holding_priv:pos"); err != nil {
+		t.Fatalf("expected lendA to read pdc_holdings, got %v", err)
+	}
+	if _, err := (creditline.Contract{}).GetCreditLine(e.s.As("lendA"), "l1"); err != nil {
+		t.Fatalf("expected lendA to read its own credit line, got %v", err)
+	}
+}
+
+func TestLazyValuationOnRead(t *testing.T) {
+	e := setup(t)
+	e.activeLine(4000*U, 20_000_000)
+	if _, err := (creditline.Contract{}).RecordDrawdown(e.s.As("upi"), "l1", "k1", 18_100_000); err != nil {
+		t.Fatal(err)
+	}
+
+	// Price drops to ₹80 without anyone calling RevalueCreditLine.
+	if err := e.price(80*P, time.Now().Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	e.s.Now = time.Now().Add(time.Minute)
+
+	// GetCreditLine and GetMarginState must lazily reflect MARGIN_CALL and zero available credit.
+	l, err := (creditline.Contract{}).GetCreditLine(e.s.As("lendA"), "l1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Margin != models.Call || l.Available != 0 || l.TotalMV != 32_000_000 {
+		t.Fatalf("expected lazy MARGIN_CALL valuation, got %+v", l)
+	}
+	st, err := (margin.Contract{}).GetMarginState(e.s.As("lendA"), "l1")
+	if err != nil || st != models.Call {
+		t.Fatalf("expected lazy margin state %s, got %s (%v)", models.Call, st, err)
+	}
+}
+
+func TestMinSaleLiquidationEnforced(t *testing.T) {
+	e := setup(t)
+	e.activeLine(4000*U, 20_000_000)
+	_, _ = (creditline.Contract{}).RecordDrawdown(e.s.As("upi"), "l1", "k1", 18_000_000)
+	_ = e.price(80*P, time.Now().Add(time.Second))
+	_, _ = (margin.Contract{}).RevalueCreditLine(e.s.As("plat"), "l1")
+
+	lq := liquidation.Contract{}
+	// Attempting to liquidate the entire 4000-unit holding must be rejected.
+	if err := lq.InitiateLiquidation(e.s.As("lendA"), models.Liquidation{ID: "q-all", LineID: "l1", PledgeID: "p1", Units: 4000 * U}); !is(err, access.ErrInvalid) {
+		t.Fatalf("expected ErrInvalid for over-liquidation, got %v", err)
+	}
+	// Minimum sale for drawn=18M, mv=32M, safe=4000bps at ₹80 is ~1083.33 units (1_083_333_375 micro-units).
+	minVal := models.MinLiquidationValue(18_000_000, 32_000_000, models.DefaultRiskParams().SafeBps)
+	minUnits := models.UnitsForValue(minVal, 80*P)
+	if err := lq.InitiateLiquidation(e.s.As("lendA"), models.Liquidation{ID: "q-min", LineID: "l1", PledgeID: "p1", Units: minUnits}); err != nil {
+		t.Fatalf("expected min-sale proposal to succeed, got %v", err)
+	}
+}
+
+func TestStateBasedEndorsementHelpers(t *testing.T) {
+	e := setup(t)
+	key := models.Key("liq", "q1")
+	if err := access.SetKeyEndorsement(e.s, key, "Org1MSP", "Org2MSP"); err != nil {
+		t.Fatalf("SetKeyEndorsement: %v", err)
+	}
+	orgs, err := access.GetKeyEndorsers(e.s, key)
+	if err != nil {
+		t.Fatalf("GetKeyEndorsers: %v", err)
+	}
+	if len(orgs) != 2 {
+		t.Fatalf("expected 2 endorsers, got %v", orgs)
+	}
+	if err := access.ClearKeyEndorsement(e.s, key); err != nil {
+		t.Fatalf("ClearKeyEndorsement: %v", err)
+	}
+	orgs, err = access.GetKeyEndorsers(e.s, key)
+	if err != nil || len(orgs) != 0 {
+		t.Fatalf("expected cleared endorsers, got %v (%v)", orgs, err)
+	}
+}
+
+func TestSecurityHardening(t *testing.T) {
+	e := setup(t)
+	e.activeLine(4000*U, 20_000_000)
+	_, _ = (creditline.Contract{}).RecordDrawdown(e.s.As("upi"), "l1", "k1", 18_000_000)
+	_ = e.price(80*P, time.Now().Add(time.Second))
+	_, _ = (margin.Contract{}).RevalueCreditLine(e.s.As("plat"), "l1")
+
+	// Unrelated lender (lendB) cannot initiate liquidation or read lendA's line.
+	if err := (liquidation.Contract{}).InitiateLiquidation(e.s.As("lendB"), models.Liquidation{ID: "q-unauth", LineID: "l1", PledgeID: "p1", Units: 100 * U}); !is(err, access.ErrUnauthorized) {
+		t.Fatalf("expected ErrUnauthorized for lendB initiating liquidation, got %v", err)
+	}
+	if _, err := (creditline.Contract{}).GetCreditLine(e.s.As("lendB"), "l1"); !is(err, access.ErrUnauthorized) {
+		t.Fatalf("expected ErrUnauthorized for lendB reading lendA's line, got %v", err)
+	}
+
+	// Re-attesting holding cannot wipe ReservedUnits or shrink TotalUnits below ReservedUnits.
+	if err := (pledge.Contract{}).AttestHolding(e.s.As("cust"), models.Holding{PositionID: "pos", BorrowerID: "b", AssetID: "A", CustodianOrg: "cust", TotalUnits: 100 * U}); !is(err, access.ErrConflict) {
+		t.Fatalf("expected ErrConflict when TotalUnits < ReservedUnits, got %v", err)
+	}
+	if err := (pledge.Contract{}).AttestHolding(e.s.As("cust"), models.Holding{PositionID: "pos", BorrowerID: "b", AssetID: "A", CustodianOrg: "cust", TotalUnits: 5000 * U}); err != nil {
+		t.Fatalf("re-attest larger holding: %v", err)
+	}
+	if avail, _ := (pledge.Contract{}).CheckAvailableUnits(e.s, "pos"); avail != 1000*U {
+		t.Fatalf("expected 1000*U available (4000*U still reserved), got %d", avail)
+	}
+
+	// Verify SBE policies were automatically attached to pledge and liquidation keys.
+	if endorsers, err := access.GetKeyEndorsers(e.s, models.PublicKey("pledge", "p1")); err != nil || len(endorsers) != 1 || endorsers[0] != "cust" {
+		t.Fatalf("expected pledge SBE [cust], got %v (%v)", endorsers, err)
+	}
+	if err := (liquidation.Contract{}).InitiateLiquidation(e.s.As("lendA"), models.Liquidation{ID: "q-sbe", LineID: "l1", PledgeID: "p1", Units: 100 * U}); err != nil {
+		t.Fatal(err)
+	}
+	if endorsers, err := access.GetKeyEndorsers(e.s, models.Key("liq", "q-sbe")); err != nil || len(endorsers) != 2 {
+		t.Fatalf("expected liquidation SBE [lendA, cust], got %v (%v)", endorsers, err)
 	}
 }

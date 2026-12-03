@@ -19,6 +19,7 @@ import (
 	"github.com/pledgerail/backend/internal/riskclient"
 	"github.com/pledgerail/backend/internal/shared"
 	"github.com/pledgerail/backend/internal/shared/deps"
+	"github.com/pledgerail/backend/internal/views"
 )
 
 // App wires every service; it is also used by tests and the seed command.
@@ -32,6 +33,7 @@ type App struct {
 	Liq      *liquidation.Service
 	Port     *portability.Service
 	Borrower *borrower.Service
+	Views    *views.Service
 	Risk     *riskclient.Client
 }
 
@@ -45,6 +47,7 @@ func NewApp(d deps.Deps) *App {
 	a.Margin = margin.New(d, a.Lines, a.Liq)
 	a.Port = portability.New(d)
 	a.Borrower = borrower.New(d, a.Collat)
+	a.Views = views.New(d.Store)
 	a.Risk = riskclient.New(d.Cfg.RiskEngineURL, d.Cfg.RiskEngineSecret)
 	// After the ledger commits a price: notify the risk engine; if absent/unreachable and
 	// AUTO_REVALUE_ON_PRICE is set, revalue locally so correctness never depends on it.
