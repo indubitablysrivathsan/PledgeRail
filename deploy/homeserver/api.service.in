@@ -1,5 +1,5 @@
 # systemd unit template for the PledgeRail Go API. install.sh renders it as @INSTANCE@-api.service
-# (@WORDS@ are filled in per instance).
+# (the placeholders are filled in per instance).
 #
 # Logs:  journalctl -u @INSTANCE@-api -f
 

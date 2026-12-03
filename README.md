@@ -87,4 +87,4 @@ cd frontend;    npm test; npm run build
 or `./infrastructure/scripts/test-all.ps1`.
 
 ## Documentation
-`docs/architecture.md` · `docs/domain-model.md` · `docs/api.md` · `docs/ledger-integration.md` · `docs/risk-engine-integration.md` · `docs/backend-roadmap.md` · `docs/local-development.md` · `docs/openapi/` · `chaincode/README.md`
+`docs/TECHNICAL.md` (full technical reference) · `docs/architecture.md` · `docs/domain-model.md` · `docs/api.md` · `docs/ledger-integration.md` · `docs/risk-engine-integration.md` · `docs/backend-roadmap.md` · `docs/local-development.md` · `docs/openapi/` · `chaincode/README.md`
