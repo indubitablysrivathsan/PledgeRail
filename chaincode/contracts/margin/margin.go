@@ -41,10 +41,13 @@ func (c Contract) RevalueCreditLine(s access.Stub, id string) (*models.CreditLin
 	return l, access.PutCreditLine(s, *l)
 }
 
-func (Contract) GetMarginState(s access.Stub, id string) (string, error) {
-	l, err := access.Get[models.CreditLinePublic](s, models.PublicKey("line", id))
+func (c Contract) GetMarginState(s access.Stub, id string) (string, error) {
+	l, err := access.GetCreditLine(s, id)
 	if err != nil {
 		return "", err
+	}
+	if l.Status == "ACTIVE" || l.Status == "FROZEN" {
+		_ = models.Valuate(access.Loader{S: s}, l, c.rp(), s.TxTime(), true)
 	}
 	return l.Margin, nil
 }

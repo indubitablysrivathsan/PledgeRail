@@ -396,3 +396,30 @@ func TestPrivateCollectionUnauthorizedAccess(t *testing.T) {
 		t.Fatalf("expected lendA to read its own credit line, got %v", err)
 	}
 }
+
+func TestLazyValuationOnRead(t *testing.T) {
+	e := setup(t)
+	e.activeLine(4000*U, 20_000_000)
+	if _, err := (creditline.Contract{}).RecordDrawdown(e.s.As("upi"), "l1", "k1", 18_100_000); err != nil {
+		t.Fatal(err)
+	}
+
+	// Price drops to ₹80 without anyone calling RevalueCreditLine.
+	if err := e.price(80*P, time.Now().Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	e.s.Now = time.Now().Add(time.Minute)
+
+	// GetCreditLine and GetMarginState must lazily reflect MARGIN_CALL and zero available credit.
+	l, err := (creditline.Contract{}).GetCreditLine(e.s, "l1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Margin != models.Call || l.Available != 0 || l.TotalMV != 32_000_000 {
+		t.Fatalf("expected lazy MARGIN_CALL valuation, got %+v", l)
+	}
+	st, err := (margin.Contract{}).GetMarginState(e.s, "l1")
+	if err != nil || st != models.Call {
+		t.Fatalf("expected lazy margin state %s, got %s (%v)", models.Call, st, err)
+	}
+}

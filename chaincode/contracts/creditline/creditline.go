@@ -88,8 +88,15 @@ func (c Contract) FreezeCreditLine(s access.Stub, id string) (*models.CreditLine
 	})
 }
 
-func (Contract) GetCreditLine(s access.Stub, id string) (*models.CreditLine, error) {
-	return load(s, id)
+func (c Contract) GetCreditLine(s access.Stub, id string) (*models.CreditLine, error) {
+	l, err := load(s, id)
+	if err != nil {
+		return nil, err
+	}
+	if l.Status == "ACTIVE" || l.Status == "FROZEN" {
+		_ = models.Valuate(access.Loader{S: s}, l, c.rp(), s.TxTime(), true)
+	}
+	return l, nil
 }
 
 // RecordDrawdown is invoked by the UPI issuer; replays of an idempotency key are no-ops.
