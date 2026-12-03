@@ -30,8 +30,8 @@ STATE="$HERE/.demo"; mkdir -p "$STATE"
 
 command -v jq >/dev/null || { echo "jq is required"; exit 1; }
 (cd "$CHAINCODE" && go build -o "$STATE/signprice" ./tools/signprice) || exit 1
-GO_126=${GO_126:-/usr/local/go1.26.1/bin/go}
-[[ -x "$GO_126" ]] || { echo "Go 1.26.1 is required at $GO_126" >&2; exit 1; }
+GO_126=${GO_126:-$(command -v go)}
+[[ -x "$GO_126" ]] || { echo "Go executable not found or not executable: $GO_126" >&2; exit 1; }
 (cd "$HERE/commit-confirm" && "$GO_126" build -o "$STATE/commit-confirm" .) || exit 1
 
 cd "$DRUNIX_TN" || exit 1

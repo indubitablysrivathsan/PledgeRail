@@ -13,7 +13,7 @@ ROOT=$(cd "$HERE/.." && pwd)
 DRUNIX_ROOT=${DRUNIX_ROOT:-$HOME/PledgeRail-work/drunix}
 DRUNIX_TN=${DRUNIX_TN:-$DRUNIX_ROOT/drunix-network/test-network}
 PEER_BIN=${PEER_BIN:-$DRUNIX_ROOT/build/bin/peer}
-GO_126=${GO_126:-/usr/local/go1.26.1/bin/go}
+GO_126=${GO_126:-$(command -v go)}
 HELPER_SRC="$ROOT/network/demo/commit-confirm"
 STATE="$ROOT/network/demo/.demo"
 STAMP=$(date +%Y%m%d-%H%M%S%z)
@@ -31,7 +31,7 @@ exec > >(tee -a "$LOG") 2>&1
 fail() { echo "ERROR: $*" >&2; exit 1; }
 [[ -d "$DRUNIX_TN" ]] || fail "DRUNIX test-network not found: $DRUNIX_TN"
 [[ -x "$PEER_BIN" ]] || fail "DRUNIX peer binary not executable: $PEER_BIN"
-[[ -x "$GO_126" ]] || fail "Go 1.26.1 not executable: $GO_126"
+[[ -x "$GO_126" ]] || fail "Go executable not found or not executable: $GO_126"
 command -v jq >/dev/null || fail "jq is required"
 command -v python3 >/dev/null || fail "python3 is required to calculate summary statistics"
 
