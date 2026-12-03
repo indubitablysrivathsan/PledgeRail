@@ -21,6 +21,8 @@ type Stub interface {
 	GetPrivateData(collection, key string) ([]byte, error)
 	PutPrivateData(collection, key string, v []byte) error
 	GetPrivateDataByPrefix(collection, prefix string) ([]string, error)
+	SetStateValidationParameter(key string, ep []byte) error
+	GetStateValidationParameter(key string) ([]byte, error)
 	TxTime() time.Time
 	CallerOrg() string // organisation (MSP) identity of the invoker
 }
@@ -93,6 +95,7 @@ func Caller(s Stub, want string) (string, error) {
 type MemStub struct {
 	Data              map[string][]byte
 	PrivateData       map[string]map[string][]byte
+	ValidationParams  map[string][]byte
 	CollectionMembers map[string]map[string]bool // optional: if set for a collection, enforces member-only access
 	Org               string
 	Now               time.Time
@@ -100,9 +103,10 @@ type MemStub struct {
 
 func NewMemStub() *MemStub {
 	return &MemStub{
-		Data:        map[string][]byte{},
-		PrivateData: map[string]map[string][]byte{},
-		Now:         time.Now(),
+		Data:             map[string][]byte{},
+		PrivateData:      map[string]map[string][]byte{},
+		ValidationParams: map[string][]byte{},
+		Now:              time.Now(),
 	}
 }
 func (m *MemStub) GetState(k string) ([]byte, error) { return m.Data[k], nil }
@@ -170,6 +174,23 @@ func (m *MemStub) GetPrivateDataByPrefix(col, p string) ([]string, error) {
 	}
 	sort.Strings(ks)
 	return ks, nil
+}
+func (m *MemStub) SetStateValidationParameter(k string, ep []byte) error {
+	if m.ValidationParams == nil {
+		m.ValidationParams = map[string][]byte{}
+	}
+	if ep == nil {
+		delete(m.ValidationParams, k)
+		return nil
+	}
+	m.ValidationParams[k] = append([]byte(nil), ep...)
+	return nil
+}
+func (m *MemStub) GetStateValidationParameter(k string) ([]byte, error) {
+	if m.ValidationParams == nil {
+		return nil, nil
+	}
+	return m.ValidationParams[k], nil
 }
 func (m *MemStub) As(org string) *MemStub { m.Org = org; return m }
 

@@ -443,3 +443,25 @@ func TestMinSaleLiquidationEnforced(t *testing.T) {
 		t.Fatalf("expected min-sale proposal to succeed, got %v", err)
 	}
 }
+
+func TestStateBasedEndorsementHelpers(t *testing.T) {
+	e := setup(t)
+	key := models.Key("liq", "q1")
+	if err := access.SetKeyEndorsement(e.s, key, "Org1MSP", "Org2MSP"); err != nil {
+		t.Fatalf("SetKeyEndorsement: %v", err)
+	}
+	orgs, err := access.GetKeyEndorsers(e.s, key)
+	if err != nil {
+		t.Fatalf("GetKeyEndorsers: %v", err)
+	}
+	if len(orgs) != 2 {
+		t.Fatalf("expected 2 endorsers, got %v", orgs)
+	}
+	if err := access.ClearKeyEndorsement(e.s, key); err != nil {
+		t.Fatalf("ClearKeyEndorsement: %v", err)
+	}
+	orgs, err = access.GetKeyEndorsers(e.s, key)
+	if err != nil || len(orgs) != 0 {
+		t.Fatalf("expected cleared endorsers, got %v (%v)", orgs, err)
+	}
+}
