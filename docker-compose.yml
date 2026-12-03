@@ -66,6 +66,10 @@ services:
       SUBMIT_BACKOFF_SECONDS: ${SUBMIT_BACKOFF_SECONDS:-0.5}
       MARGIN_WATCH_BPS: ${MARGIN_WATCH_BPS:-4600}
       MAX_PRICE_AGE_HOURS: ${MAX_PRICE_AGE_HOURS:-24}
+      # Real market history (see risk-engine/scripts/build_price_history.py). The path is
+      # inside the container, so it is not taken from .env.
+      PRICE_PROVIDER: ${PRICE_PROVIDER:-csv}
+      PRICE_HISTORY_FILE: data/historical_prices.csv
     ports: ["8000:8000"]
     depends_on:
       backend: { condition: service_healthy }

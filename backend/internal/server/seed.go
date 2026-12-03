@@ -72,6 +72,7 @@ func Seed(ctx context.Context, app *App, mock *ledger.MockLedgerAdapter, out fun
 		{3, "Meera Nair", "borrower3@demo.pledgerail", shared.RoleBorrower, ""},
 		{4, "Kiran Shah", "borrower4@demo.pledgerail", shared.RoleBorrower, ""},
 		{5, "Neha Verma", "borrower5@demo.pledgerail", shared.RoleBorrower, ""},
+		{6, "Vikram Desai", "borrower6@demo.pledgerail", shared.RoleBorrower, ""},
 		{20, "Lender A Officer", "lender@demo.pledgerail", shared.RoleLender, sid(11)},
 		{21, "Lender B Officer", "lender-b@demo.pledgerail", shared.RoleLender, sid(12)},
 		{22, "Custodian A Officer", "custodian@demo.pledgerail", shared.RoleCustodian, sid(10)},
@@ -223,6 +224,18 @@ func Seed(ctx context.Context, app *App, mock *ledger.MockLedgerAdapter, out fun
 	}
 	wg.Wait()
 	out("scenario concurrent-pledge: accepted=%d rejected=%d (60%% of the FD each)", ok, rej)
+
+	// 6) whole portfolio: fund, shares, G-Sec, FD and gold pledged to one line. Added last so the
+	// price moves in scenarios 3 and 4 (EQ-ACME ₹450, gold ₹5,000) are already in place.
+	holding(6, "MF-DEMO-EQ", 1500*U)
+	holding(6, "EQ-ACME", 200*U)
+	holding(6, "BD-GSEC-34", 100*U)
+	holding(6, "FD-BANKA-01", 100000*U)
+	holding(6, "GOLD-1G", 20*U)
+	l6 := pledgeAndLine(6, []string{"MF-DEMO-EQ", "EQ-ACME", "BD-GSEC-34", "FD-BANKA-01", "GOLD-1G"}, rupee(250000))
+	pay(6, l6, rupee(75000), "seed-vikram-draw-0001")
+	l6, _ = app.Lines.Get(ctx, shared.Actor{Role: shared.RoleAdmin}, l6.ID)
+	out("scenario multi-asset: collateral=%d paise drawing_power=%d drawn=%d state=%s ltv_bps=%d", l6.TotalMarketValue, l6.DrawingPower, l6.DrawnAmount, l6.MarginState, l6.CurrentLTV)
 	out("seed complete. password for all demo users: %s", DemoPassword)
 	return nil
 }

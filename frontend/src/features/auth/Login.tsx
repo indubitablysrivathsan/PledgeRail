@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { Btn, Card, ErrorMsg, Field, inputCls } from "../../components/ui";
 
-const DEMO = ["borrower1@demo.pledgerail", "lender@demo.pledgerail", "custodian@demo.pledgerail", "publisher@demo.pledgerail", "admin@demo.pledgerail"];
+const DEMO = ["borrower1@demo.pledgerail", "borrower6@demo.pledgerail", "lender@demo.pledgerail", "custodian@demo.pledgerail", "publisher@demo.pledgerail", "admin@demo.pledgerail"];
 
 export default function Login() {
   const { login } = useAuth();

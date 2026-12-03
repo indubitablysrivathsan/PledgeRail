@@ -24,6 +24,8 @@ P = 10_000
 
 
 def settings(**kw):
+    # These tests use the synthetic mock walk; test_price_history_data.py covers the real history.
+    kw.setdefault("price_provider", "mock")
     return Settings(backend_url="http://backend", service_secret="s3cret", submit_backoff_s=0, **kw)
 
 
