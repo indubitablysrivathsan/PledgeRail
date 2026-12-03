@@ -3,6 +3,7 @@ package tests
 import (
 	"crypto/ed25519"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -326,5 +327,39 @@ func TestPortabilityConsistency(t *testing.T) {
 	}
 	if _, err := pc.CompleteTransfer(e.s.As("plat"), "t1", "l3"); !is(err, access.ErrConflict) {
 		t.Fatal("transfer completed twice")
+	}
+}
+
+func TestPrivateStateLayoutAndHashIntegrity(t *testing.T) {
+	e := setup(t)
+	e.activeLine(4000*U, 20_000_000)
+	_, _ = (creditline.Contract{}).RecordDrawdown(e.s.As("upi"), "l1", "secret-idem-key", 1_000_000)
+
+	// Public state must use *_pub keys and must not leak borrower ID, sanctioned limit, or drawdown keys.
+	for _, pubKey := range []string{"holding_pub:pos", "pledge_pub:p1", "line_pub:l1"} {
+		raw, ok := e.s.Data[pubKey]
+		if !ok {
+			t.Fatalf("missing public state key %s", pubKey)
+		}
+		s := string(raw)
+		if strings.Contains(s, `"borrower_id"`) || strings.Contains(s, `"sanctioned"`) || strings.Contains(s, "secret-idem-key") {
+			t.Fatalf("public state %s leaked private fields: %s", pubKey, s)
+		}
+	}
+
+	// Private data collections must hold the split private records.
+	if _, ok := e.s.PrivateData[models.CollectionHoldings]["holding_priv:pos"]; !ok {
+		t.Fatal("missing private holding in pdc_holdings")
+	}
+	for _, privKey := range []string{"pledge_priv:p1", "line_priv:l1", "pledgeb:b:p1"} {
+		if _, ok := e.s.PrivateData[models.CollectionLoans][privKey]; !ok {
+			t.Fatalf("missing private record %s in pdc_loans", privKey)
+		}
+	}
+
+	// Tampering with private data must fail the salted hash check on read.
+	e.s.PrivateData[models.CollectionLoans]["line_priv:l1"] = []byte(`{"id":"l1","borrower_id":"attacker","sanctioned":999,"salt":"bad"}`)
+	if _, err := (creditline.Contract{}).GetCreditLine(e.s, "l1"); !is(err, access.ErrConflict) {
+		t.Fatalf("expected hash mismatch ErrConflict, got %v", err)
 	}
 }

@@ -18,6 +18,9 @@ type Stub interface {
 	GetState(key string) ([]byte, error)
 	PutState(key string, v []byte) error
 	GetStateByPrefix(prefix string) ([]string, error)
+	GetPrivateData(collection, key string) ([]byte, error)
+	PutPrivateData(collection, key string, v []byte) error
+	GetPrivateDataByPrefix(collection, prefix string) ([]string, error)
 	TxTime() time.Time
 	CallerOrg() string // organisation (MSP) identity of the invoker
 }
@@ -46,6 +49,23 @@ func Put(s Stub, key string, v any) error {
 	return s.PutState(key, b)
 }
 
+func GetPrivate[T any](s Stub, collection, key string) (*T, error) {
+	b, err := s.GetPrivateData(collection, key)
+	if err != nil {
+		return nil, err
+	}
+	if b == nil {
+		return nil, fmt.Errorf("%w: %s/%s", ErrNotFound, collection, key)
+	}
+	var v T
+	return &v, json.Unmarshal(b, &v)
+}
+
+func PutPrivate(s Stub, collection, key string, v any) error {
+	b, _ := json.Marshal(v)
+	return s.PutPrivateData(collection, key, b)
+}
+
 // HasRole reports whether an organisation's registered type includes want.
 // Type may hold several comma-separated roles (for example
 // "CUSTODIAN,PRICE_PUBLISHER,NETWORK_OPERATOR"), so a two-organisation network
@@ -71,12 +91,19 @@ func Caller(s Stub, want string) (string, error) {
 
 // MemStub is an in-memory Stub.
 type MemStub struct {
-	Data map[string][]byte
-	Org  string
-	Now  time.Time
+	Data        map[string][]byte
+	PrivateData map[string]map[string][]byte
+	Org         string
+	Now         time.Time
 }
 
-func NewMemStub() *MemStub                           { return &MemStub{Data: map[string][]byte{}, Now: time.Now()} }
+func NewMemStub() *MemStub {
+	return &MemStub{
+		Data:        map[string][]byte{},
+		PrivateData: map[string]map[string][]byte{},
+		Now:         time.Now(),
+	}
+}
 func (m *MemStub) GetState(k string) ([]byte, error) { return m.Data[k], nil }
 func (m *MemStub) PutState(k string, v []byte) error { m.Data[k] = v; return nil }
 func (m *MemStub) TxTime() time.Time                 { return m.Now }
@@ -91,12 +118,64 @@ func (m *MemStub) GetStateByPrefix(p string) ([]string, error) {
 	sort.Strings(ks)
 	return ks, nil
 }
+func (m *MemStub) GetPrivateData(col, k string) ([]byte, error) {
+	if m.PrivateData == nil || m.PrivateData[col] == nil {
+		return nil, nil
+	}
+	return m.PrivateData[col][k], nil
+}
+func (m *MemStub) PutPrivateData(col, k string, v []byte) error {
+	if m.PrivateData == nil {
+		m.PrivateData = map[string]map[string][]byte{}
+	}
+	if m.PrivateData[col] == nil {
+		m.PrivateData[col] = map[string][]byte{}
+	}
+	m.PrivateData[col][k] = v
+	return nil
+}
+func (m *MemStub) GetPrivateDataByPrefix(col, p string) ([]string, error) {
+	var ks []string
+	if m.PrivateData == nil || m.PrivateData[col] == nil {
+		return ks, nil
+	}
+	for k := range m.PrivateData[col] {
+		if strings.HasPrefix(k, p) {
+			ks = append(ks, k)
+		}
+	}
+	sort.Strings(ks)
+	return ks, nil
+}
 func (m *MemStub) As(org string) *MemStub { m.Org = org; return m }
 
 // Loader adapts a Stub to models.Reader.
 type Loader struct{ S Stub }
 
 func (l Loader) Load(kind, id string, out any) error {
+	if kind == "pledge" {
+		pub, err := Get[models.PledgePublic](l.S, models.PublicKey("pledge", id))
+		if err != nil {
+			if errors.Is(err, ErrNotFound) {
+				return ErrNotFound
+			}
+			return err
+		}
+		p := out.(*models.Pledge)
+		*p = models.Pledge{
+			ID:           pub.ID,
+			PositionID:   pub.PositionID,
+			AssetID:      pub.AssetID,
+			CustodianOrg: pub.CustodianOrg,
+			LenderOrg:    pub.LenderOrg,
+			Units:        pub.Units,
+			Priority:     pub.Priority,
+			Status:       pub.Status,
+			ConsentHash:  pub.ConsentHash,
+			LineID:       pub.LineID,
+		}
+		return nil
+	}
 	b, err := l.S.GetState(models.Key(kind, id))
 	if err != nil {
 		return err

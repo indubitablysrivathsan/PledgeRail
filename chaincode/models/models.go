@@ -4,6 +4,9 @@
 package models
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"math/big"
 	"time"
 )
@@ -150,4 +153,94 @@ type Transfer struct {
 	Status                          string // REQUESTED APPROVED COMPLETED CANCELLED
 }
 
-func Key(kind, id string) string { return kind + ":" + id }
+func Key(kind, id string) string        { return kind + ":" + id }
+func PublicKey(kind, id string) string  { return kind + "_pub:" + id }
+func PrivateKey(kind, id string) string { return kind + "_priv:" + id }
+
+// Private data collection names (configured in Fabric collections_config.json).
+const (
+	CollectionHoldings = "pdc_holdings"
+	CollectionLoans    = "pdc_loans"
+)
+
+// HoldingPublic is stored on the common ledger without plain borrower identity.
+type HoldingPublic struct {
+	PositionID    string `json:"position_id"`
+	AssetID       string `json:"asset_id"`
+	CustodianOrg  string `json:"custodian_org"`
+	TotalUnits    int64  `json:"total_units"`
+	ReservedUnits int64  `json:"reserved_units"`
+	OwnerHash     string `json:"owner_hash"`
+}
+
+// HoldingPrivate is stored in CollectionHoldings.
+type HoldingPrivate struct {
+	PositionID string `json:"position_id"`
+	BorrowerID string `json:"borrower_id"`
+	Salt       string `json:"salt"`
+}
+
+// PledgePublic is stored on the common ledger without plain borrower identity.
+type PledgePublic struct {
+	ID           string `json:"id"`
+	PositionID   string `json:"position_id"`
+	AssetID      string `json:"asset_id"`
+	CustodianOrg string `json:"custodian_org"`
+	LenderOrg    string `json:"lender_org"`
+	Units        int64  `json:"units"`
+	Priority     int    `json:"priority"`
+	Status       string `json:"status"`
+	ConsentHash  string `json:"consent_hash"`
+	LineID       string `json:"line_id"`
+	DetailsHash  string `json:"details_hash"`
+}
+
+// PledgePrivate is stored in CollectionLoans.
+type PledgePrivate struct {
+	ID         string `json:"id"`
+	BorrowerID string `json:"borrower_id"`
+	Salt       string `json:"salt"`
+}
+
+// CreditLinePublic is stored on the common ledger without borrower identity,
+// sanctioned limit, or drawdown idempotency keys.
+type CreditLinePublic struct {
+	ID           string    `json:"id"`
+	LenderOrg    string    `json:"lender_org"`
+	PledgeIDs    []string  `json:"pledge_ids"`
+	Drawn        int64     `json:"drawn"`
+	DrawingPower int64     `json:"drawing_power"`
+	Available    int64     `json:"available"`
+	TotalMV      int64     `json:"total_mv"`
+	LTVBps       int       `json:"ltv_bps"`
+	Margin       string    `json:"margin"`
+	Status       string    `json:"status"`
+	CureDeadline time.Time `json:"cure_deadline"`
+	TermsHash    string    `json:"terms_hash"`
+}
+
+// CreditLinePrivate is stored in CollectionLoans.
+type CreditLinePrivate struct {
+	ID         string           `json:"id"`
+	BorrowerID string           `json:"borrower_id"`
+	Sanctioned int64            `json:"sanctioned"`
+	Drawdowns  map[string]int64 `json:"drawdowns"`
+	Salt       string           `json:"salt"`
+}
+
+// DeterministicSalt derives a deterministic salt from transaction metadata so all
+// Fabric endorsers produce identical state writes.
+func DeterministicSalt(id string, txTime time.Time) string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s|%d", id, txTime.UTC().UnixNano())))
+	return hex.EncodeToString(sum[:16])
+}
+
+func HashOwner(borrowerID, salt string) string {
+	sum := sha256.Sum256([]byte(borrowerID + "|" + salt))
+	return hex.EncodeToString(sum[:])
+}
+
+func HashTerms(borrowerID string, sanctioned int64, salt string) string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s|%d|%s", borrowerID, sanctioned, salt)))
+	return hex.EncodeToString(sum[:])
+}

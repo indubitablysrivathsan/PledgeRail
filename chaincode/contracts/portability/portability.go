@@ -20,7 +20,7 @@ func (Contract) InitiateTransfer(s access.Stub, t models.Transfer) error {
 	if _, err := access.Caller(s, "NETWORK_OPERATOR"); err != nil {
 		return err
 	}
-	l, err := access.Get[models.CreditLine](s, models.Key("line", t.SourceLineID))
+	l, err := access.GetCreditLine(s, t.SourceLineID)
 	if err != nil {
 		return err
 	}
@@ -29,7 +29,7 @@ func (Contract) InitiateTransfer(s access.Stub, t models.Transfer) error {
 	}
 	t.Approvals = map[string]bool{l.LenderOrg: false, t.DestLenderOrg: false}
 	for _, pid := range l.PledgeIDs {
-		p, err := access.Get[models.Pledge](s, models.Key("pledge", pid))
+		p, err := access.GetPledge(s, pid)
 		if err != nil {
 			return err
 		}
@@ -70,7 +70,7 @@ func (c Contract) CompleteTransfer(s access.Stub, id, newLineID string) (*models
 	if err != nil || t.Status != "APPROVED" {
 		return nil, fmt.Errorf("%w: transfer not fully approved", access.ErrConflict)
 	}
-	src, err := access.Get[models.CreditLine](s, models.Key("line", t.SourceLineID))
+	src, err := access.GetCreditLine(s, t.SourceLineID)
 	if err != nil || src.Status != "ACTIVE" {
 		return nil, fmt.Errorf("%w: source line not active", access.ErrConflict)
 	}
@@ -81,23 +81,24 @@ func (c Contract) CompleteTransfer(s access.Stub, id, newLineID string) (*models
 		return nil, fmt.Errorf("%w: destination drawing power cannot cover outstanding amount", access.ErrInvalid)
 	}
 	for _, pid := range nl.PledgeIDs {
-		p, err := access.Get[models.Pledge](s, models.Key("pledge", pid))
+		p, err := access.GetPledge(s, pid)
 		if err != nil {
 			return nil, err
 		}
 		p.LenderOrg, p.LineID = t.DestLenderOrg, newLineID
-		if err := access.Put(s, models.Key("pledge", pid), p); err != nil {
+		if err := access.PutPledge(s, *p); err != nil {
 			return nil, err
 		}
 	}
 	src.Drawn, src.PledgeIDs, src.Status, src.DrawingPower, src.Available = 0, nil, "CLOSED", 0, 0
 	t.Status = "COMPLETED"
-	for k, v := range map[string]any{models.Key("line", src.ID): src, models.Key("line", nl.ID): nl, models.Key("transfer", id): t} {
-		if err := access.Put(s, k, v); err != nil {
-			return nil, err
-		}
+	if err := access.PutCreditLine(s, *src); err != nil {
+		return nil, err
 	}
-	return nl, nil
+	if err := access.PutCreditLine(s, *nl); err != nil {
+		return nil, err
+	}
+	return nl, access.Put(s, models.Key("transfer", id), t)
 }
 
 func (Contract) CancelTransfer(s access.Stub, id string) error {

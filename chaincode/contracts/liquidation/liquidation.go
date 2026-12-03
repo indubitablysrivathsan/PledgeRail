@@ -23,11 +23,11 @@ func load(s access.Stub, id string) (*models.Liquidation, *models.CreditLine, *m
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	l, err := access.Get[models.CreditLine](s, models.Key("line", q.LineID))
+	l, err := access.GetCreditLine(s, q.LineID)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	p, err := access.Get[models.Pledge](s, models.Key("pledge", q.PledgeID))
+	p, err := access.GetPledge(s, q.PledgeID)
 	return q, l, p, err
 }
 
@@ -37,11 +37,11 @@ func (Contract) InitiateLiquidation(s access.Stub, q models.Liquidation) error {
 			return err
 		}
 	}
-	l, err := access.Get[models.CreditLine](s, models.Key("line", q.LineID))
+	l, err := access.GetCreditLine(s, q.LineID)
 	if err != nil {
 		return err
 	}
-	p, err := access.Get[models.Pledge](s, models.Key("pledge", q.PledgeID))
+	p, err := access.GetPledge(s, q.PledgeID)
 	if err != nil || p.LineID != l.ID {
 		return fmt.Errorf("%w: pledge does not back line", access.ErrInvalid)
 	}
@@ -120,7 +120,7 @@ func (c Contract) ApplyLiquidationProceeds(s access.Stub, id string) (*models.Cr
 	}
 	apply := models.Min(q.Proceeds, l.Drawn)
 	l.Drawn -= apply
-	h, err := access.Get[models.Holding](s, models.Key("holding", p.PositionID))
+	h, err := access.GetHolding(s, p.PositionID)
 	if err != nil {
 		return nil, err
 	}
@@ -139,10 +139,14 @@ func (c Contract) ApplyLiquidationProceeds(s access.Stub, id string) (*models.Cr
 	}
 	q.Status = "SETTLED"
 	_ = models.Valuate(models.OverlayReader{Base: access.Loader{S: s}, Pledges: map[string]models.Pledge{p.ID: *p}}, l, c.rp(), s.TxTime(), true)
-	for k, v := range map[string]any{models.Key("holding", h.PositionID): h, models.Key("pledge", p.ID): p, models.Key("liq", id): q, models.Key("line", l.ID): l} {
-		if err := access.Put(s, k, v); err != nil {
-			return nil, err
-		}
+	if err := access.PutHolding(s, *h); err != nil {
+		return nil, err
 	}
-	return l, nil
+	if err := access.PutPledge(s, *p); err != nil {
+		return nil, err
+	}
+	if err := access.Put(s, models.Key("liq", id), q); err != nil {
+		return nil, err
+	}
+	return l, access.PutCreditLine(s, *l)
 }

@@ -30,7 +30,7 @@ func (c Contract) RevalueCreditLine(s access.Stub, id string) (*models.CreditLin
 	if err := c.operator(s); err != nil {
 		return nil, err
 	}
-	l, err := access.Get[models.CreditLine](s, models.Key("line", id))
+	l, err := access.GetCreditLine(s, id)
 	if err != nil {
 		return nil, err
 	}
@@ -38,11 +38,11 @@ func (c Contract) RevalueCreditLine(s access.Stub, id string) (*models.CreditLin
 		return nil, fmt.Errorf("%w: line not live", access.ErrConflict)
 	}
 	_ = models.Valuate(access.Loader{S: s}, l, c.rp(), s.TxTime(), true)
-	return l, access.Put(s, models.Key("line", id), l)
+	return l, access.PutCreditLine(s, *l)
 }
 
 func (Contract) GetMarginState(s access.Stub, id string) (string, error) {
-	l, err := access.Get[models.CreditLine](s, models.Key("line", id))
+	l, err := access.Get[models.CreditLinePublic](s, models.PublicKey("line", id))
 	if err != nil {
 		return "", err
 	}
@@ -78,7 +78,7 @@ func (c Contract) UpdateDrawingPower(s access.Stub, id string) (*models.CreditLi
 	if err := c.operator(s); err != nil {
 		return nil, err
 	}
-	l, err := access.Get[models.CreditLine](s, models.Key("line", id))
+	l, err := access.GetCreditLine(s, id)
 	if err != nil {
 		return nil, err
 	}
@@ -86,5 +86,5 @@ func (c Contract) UpdateDrawingPower(s access.Stub, id string) (*models.CreditLi
 	if models.Rank(l.Margin) >= models.Rank(models.Call) && l.DrawingPower > l.Drawn {
 		l.DrawingPower, l.Available = l.Drawn, 0
 	}
-	return l, access.Put(s, models.Key("line", id), l)
+	return l, access.PutCreditLine(s, *l)
 }
