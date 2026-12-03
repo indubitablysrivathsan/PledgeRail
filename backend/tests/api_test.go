@@ -76,8 +76,10 @@ func TestAuthAndRBAC(t *testing.T) {
 		t.Fatalf("no token: %d", code)
 	}
 	bt, lt, pt := c.login("borrower1@demo.pledgerail"), c.login("lender@demo.pledgerail"), c.login("publisher@demo.pledgerail")
-	if code, _ := c.do("GET", "/api/v1/borrower/dashboard", bt, nil); code != 200 {
+	if code, dashboard := c.do("GET", "/api/v1/borrower/dashboard", bt, nil); code != 200 {
 		t.Fatalf("borrower dashboard: %d", code)
+	} else if got := dashboard["data"].(map[string]any)["margin_call_ltv_bps"]; got != float64(5200) {
+		t.Fatalf("borrower dashboard margin-call threshold = %v, want 5200", got)
 	}
 	if code, _ := c.do("GET", "/api/v1/borrower/dashboard", lt, nil); code != 403 {
 		t.Fatalf("lender on borrower route should be 403, got %d", code)
@@ -102,6 +104,26 @@ func TestAuthAndRBAC(t *testing.T) {
 	_, out := c.do("GET", "/api/v1/auth/me", bt, nil)
 	if out["request_id"] == "" || out["request_id"] == nil {
 		t.Fatal("missing request_id")
+	}
+}
+
+func TestSupervisorViewsAreAdminOnly(t *testing.T) {
+	app, _ := testApp(t)
+	c := client{t, server.New(app)}
+	adminToken := c.login("admin@demo.pledgerail")
+	lenderToken := c.login("lender@demo.pledgerail")
+	kinds := []string{"credit-lines", "margin-events", "liquidations", "portability-requests", "payments", "ledger-transactions"}
+	for _, kind := range kinds {
+		path := "/api/v1/admin/supervisor/" + kind + "?page=1&page_size=10"
+		if code, _ := c.do("GET", path, "", nil); code != 401 {
+			t.Fatalf("unauthenticated supervisor %s: status %d", kind, code)
+		}
+		if code, _ := c.do("GET", path, lenderToken, nil); code != 403 {
+			t.Fatalf("lender supervisor %s: status %d", kind, code)
+		}
+		if code, out := c.do("GET", path, adminToken, nil); code != 200 || out["meta"] == nil {
+			t.Fatalf("admin supervisor %s: status %d response %v", kind, code, out)
+		}
 	}
 }
 

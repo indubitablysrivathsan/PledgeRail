@@ -11,6 +11,9 @@ coverage/
 *.exe
 /backend/api
 
+# Local analysis and demo notes; keep out of project commits
+/local-docs/
+
 # DRUNIX demo and chaincode packaging
 network/demo/.demo/
 chaincode/vendor/
