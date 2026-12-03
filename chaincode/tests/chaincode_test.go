@@ -363,3 +363,36 @@ func TestPrivateStateLayoutAndHashIntegrity(t *testing.T) {
 		t.Fatalf("expected hash mismatch ErrConflict, got %v", err)
 	}
 }
+
+func TestPrivateCollectionUnauthorizedAccess(t *testing.T) {
+	e := setup(t)
+	e.activeLine(4000*U, 20_000_000)
+
+	// Enforce collection membership matching collections_config.json.
+	e.s.CollectionMembers = map[string]map[string]bool{
+		models.CollectionHoldings: {"plat": true, "cust": true},
+		models.CollectionLoans:    {"plat": true, "cust": true, "lendA": true, "upi": true},
+	}
+
+	// Price publisher is not a member of either private collection.
+	if _, err := (pledge.Contract{}).GetPledge(e.s.As("pub"), "p1"); !is(err, access.ErrUnauthorized) {
+		t.Fatalf("expected ErrUnauthorized for pub reading pdc_loans, got %v", err)
+	}
+	if _, err := (creditline.Contract{}).GetCreditLine(e.s.As("pub"), "l1"); !is(err, access.ErrUnauthorized) {
+		t.Fatalf("expected ErrUnauthorized for pub reading credit line, got %v", err)
+	}
+	if _, err := e.s.As("pub").GetPrivateData(models.CollectionHoldings, "holding_priv:pos"); !is(err, access.ErrUnauthorized) {
+		t.Fatalf("expected ErrUnauthorized for pub reading pdc_holdings, got %v", err)
+	}
+	if err := e.s.As("pub").PutPrivateData(models.CollectionLoans, "hack", []byte("1")); !is(err, access.ErrUnauthorized) {
+		t.Fatalf("expected ErrUnauthorized for pub writing pdc_loans, got %v", err)
+	}
+
+	// Lender is not a member of pdc_holdings (custodian-only), but can read pdc_loans.
+	if _, err := e.s.As("lendA").GetPrivateData(models.CollectionHoldings, "holding_priv:pos"); !is(err, access.ErrUnauthorized) {
+		t.Fatalf("expected ErrUnauthorized for lendA reading pdc_holdings, got %v", err)
+	}
+	if _, err := (creditline.Contract{}).GetCreditLine(e.s.As("lendA"), "l1"); err != nil {
+		t.Fatalf("expected lendA to read its own credit line, got %v", err)
+	}
+}

@@ -91,10 +91,11 @@ func Caller(s Stub, want string) (string, error) {
 
 // MemStub is an in-memory Stub.
 type MemStub struct {
-	Data        map[string][]byte
-	PrivateData map[string]map[string][]byte
-	Org         string
-	Now         time.Time
+	Data              map[string][]byte
+	PrivateData       map[string]map[string][]byte
+	CollectionMembers map[string]map[string]bool // optional: if set for a collection, enforces member-only access
+	Org               string
+	Now               time.Time
 }
 
 func NewMemStub() *MemStub {
@@ -118,13 +119,33 @@ func (m *MemStub) GetStateByPrefix(p string) ([]string, error) {
 	sort.Strings(ks)
 	return ks, nil
 }
+func (m *MemStub) checkMember(col string) error {
+	if m.CollectionMembers == nil {
+		return nil
+	}
+	members, ok := m.CollectionMembers[col]
+	if !ok {
+		return nil
+	}
+	if !members[m.Org] {
+		return fmt.Errorf("%w: org %s is not a member of collection %s", ErrUnauthorized, m.Org, col)
+	}
+	return nil
+}
+
 func (m *MemStub) GetPrivateData(col, k string) ([]byte, error) {
+	if err := m.checkMember(col); err != nil {
+		return nil, err
+	}
 	if m.PrivateData == nil || m.PrivateData[col] == nil {
 		return nil, nil
 	}
 	return m.PrivateData[col][k], nil
 }
 func (m *MemStub) PutPrivateData(col, k string, v []byte) error {
+	if err := m.checkMember(col); err != nil {
+		return err
+	}
 	if m.PrivateData == nil {
 		m.PrivateData = map[string]map[string][]byte{}
 	}
@@ -135,6 +156,9 @@ func (m *MemStub) PutPrivateData(col, k string, v []byte) error {
 	return nil
 }
 func (m *MemStub) GetPrivateDataByPrefix(col, p string) ([]string, error) {
+	if err := m.checkMember(col); err != nil {
+		return nil, err
+	}
 	var ks []string
 	if m.PrivateData == nil || m.PrivateData[col] == nil {
 		return ks, nil
