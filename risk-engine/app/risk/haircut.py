@@ -1,17 +1,17 @@
 """Prototype haircut methodology (NOT regulatory advice):
 
     haircut = floor[class] + z * daily_vol * sqrt(horizon_days[class]) + liquidity_addon
-    clamped to [floor[class], regulatory_max[class]]
+    clamped to [floor[class], configured_max[class]].
 
-z = 2.33 (one-sided 99%). daily_vol is the sample std-dev of daily log returns. The liquidity
-add-on is 0..max_addon scaled by (1 - liquidity_score); if no volume data it is max_addon/2.
-All outputs are integer basis points.
+`daily_vol` is sample standard deviation of daily log returns. The liquidity add-on is
+scaled by (1 - liquidity_score); when comparable volume data is unavailable, the full
+maximum add-on is used conservatively. All outputs are integer basis points.
 """
 import math
 from dataclasses import dataclass
 from typing import Optional
 
-Z = 2.33
+Z = 2.33  # one-sided 99% normal quantile; prototype assumption, not calibrated
 
 
 @dataclass(frozen=True)
@@ -19,7 +19,7 @@ class ClassParams:
     floor_bps: int
     horizon_days: int
     max_addon_bps: int
-    regulatory_max_bps: int
+    max_haircut_bps: int
 
 
 DEFAULTS: dict[str, ClassParams] = {
@@ -31,16 +31,21 @@ DEFAULTS: dict[str, ClassParams] = {
 }
 
 
-def asset_class_for(asset_id: str) -> str:
-    p = asset_id.upper()
-    for prefix, cls in (("MF-", "MUTUAL_FUND"), ("EQ-", "EQUITY"), ("BD-", "BOND"), ("FD-", "FIXED_DEPOSIT"), ("GOLD", "GOLD")):
-        if p.startswith(prefix):
-            return cls
-    return "EQUITY"
+def haircut_bps(asset_class: str, daily_vol: Optional[float], liquidity: Optional[float],
+                params: Optional[dict[str, ClassParams]] = None) -> Optional[int]:
+    config = params or DEFAULTS
+    cp = config.get(asset_class)
+    if cp is None:
+        raise ValueError(f"unsupported asset class: {asset_class}")
+    if daily_vol is None:
+        return None
+    if not math.isfinite(daily_vol) or daily_vol < 0:
+        raise ValueError("daily volatility must be finite and non-negative")
+    if liquidity is not None and (not math.isfinite(liquidity) or not 0 <= liquidity <= 1):
+        raise ValueError("liquidity score must be between 0 and 1")
+    if cp.floor_bps < 0 or cp.horizon_days < 1 or cp.max_addon_bps < 0 or cp.max_haircut_bps < cp.floor_bps:
+        raise ValueError(f"invalid haircut parameters for {asset_class}")
 
-
-def haircut_bps(asset_class: str, daily_vol: Optional[float], liquidity: Optional[float], params: Optional[dict[str, ClassParams]] = None) -> int:
-    cp = (params or DEFAULTS).get(asset_class) or DEFAULTS["EQUITY"]
-    stress = 0 if daily_vol is None else int(round(Z * daily_vol * math.sqrt(cp.horizon_days) * 10000))
-    addon = cp.max_addon_bps // 2 if liquidity is None else int(round(cp.max_addon_bps * (1.0 - liquidity)))
-    return max(cp.floor_bps, min(cp.regulatory_max_bps, cp.floor_bps + stress + addon))
+    stress = int(round(Z * daily_vol * math.sqrt(cp.horizon_days) * 10000))
+    addon = cp.max_addon_bps if liquidity is None else int(round(cp.max_addon_bps * (1.0 - liquidity)))
+    return max(cp.floor_bps, min(cp.max_haircut_bps, cp.floor_bps + stress + addon))
