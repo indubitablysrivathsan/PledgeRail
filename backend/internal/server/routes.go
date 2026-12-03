@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"sort"
+	"strconv"
 	"time"
 
 	"github.com/pledgerail/backend/internal/collateral"
@@ -350,6 +351,14 @@ func (s *Server) routes() {
 	s.route("GET /api/v1/lender/risk-summary", lenderAdm, func(r *http.Request, a shared.Actor) (int, any, any, error) {
 		v, err := app.Borrower.RiskSummary(r.Context(), a.OrgID, d.Cfg.RiskParams)
 		return 200, v, nil, err
+	})
+
+	// --- cross-organisation, read-only supervisor projections ---
+	s.route("GET /api/v1/admin/supervisor/{kind}", []shared.Role{shared.RoleAdmin}, func(r *http.Request, a shared.Actor) (int, any, any, error) {
+		pageNumber, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		pageSize, _ := strconv.Atoi(r.URL.Query().Get("page_size"))
+		v, meta, err := app.Views.List(r.Context(), r.PathValue("kind"), r.URL.Query().Get("lender_id"), pageNumber, pageSize)
+		return http.StatusOK, v, meta, err
 	})
 
 	// --- prices ---

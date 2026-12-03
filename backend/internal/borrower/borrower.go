@@ -22,6 +22,7 @@ type Dashboard struct {
 	DrawnAmount          int64                       `json:"drawn_amount"`
 	AvailableCredit      int64                       `json:"available_credit"`
 	CurrentLTV           int                         `json:"current_ltv"`
+	MarginCallLTVBps     int                         `json:"margin_call_ltv_bps"`
 	MarginState          shared.MarginState          `json:"margin_state"`
 	RecentTransactions   []shared.Payment            `json:"recent_transactions"`
 	Positions            []shared.CollateralPosition `json:"active_positions"`
@@ -29,7 +30,7 @@ type Dashboard struct {
 }
 
 func (s *Service) Dashboard(ctx context.Context, borrowerID string) (Dashboard, error) {
-	d := Dashboard{MarginState: shared.MarginHealthy, RecentTransactions: []shared.Payment{}, Positions: []shared.CollateralPosition{}, CreditLines: []shared.CreditLine{}}
+	d := Dashboard{MarginCallLTVBps: s.Cfg.RiskParams.MarginCallBps, MarginState: shared.MarginHealthy, RecentTransactions: []shared.Payment{}, Positions: []shared.CollateralPosition{}, CreditLines: []shared.CreditLine{}}
 	ps, err := s.Col.Positions(ctx, borrowerID)
 	if err != nil {
 		return d, err
