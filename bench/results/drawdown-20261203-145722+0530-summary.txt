@@ -1,0 +1,18 @@
+PledgeRail DRUNIX sequential drawdown benchmark
+Completed at UTC: 2026-12-03T09:37:11.868296+00:00
+Planned transactions: 200
+Attempted transactions: 200
+Successful VALID commits: 200
+Failed/uncommitted: 0
+Drawdown per transaction: 1 paise
+Successful transaction value: 200 paise
+Total benchmark duration: 535.629 seconds
+Throughput: 0.373393 valid transactions/second
+Latency definition: helper SubmitWithContext start through Gateway CommitStatus VALID response.
+This includes submit/network/orderer batching/commit-status delivery delay; it is not pure chaincode execution time.
+Orderer BatchTimeout is recorded in the machine report and contributes to observed latency.
+Average submit-to-commit latency: 2069.380 ms
+Median submit-to-commit latency: 2061.131 ms
+p95 (nearest rank) submit-to-commit latency: 2080.197 ms
+Minimum submit-to-commit latency: 2052.094 ms
+Maximum submit-to-commit latency: 2468.932 ms

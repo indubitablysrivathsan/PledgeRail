@@ -1,0 +1,24 @@
+PledgeRail Phase 5 completion summary
+Run: 2026-12-03 14:30:16 +05:30
+Demo script exit status: 0
+
+1. InitLedger: already bootstrapped as expected. Gateway endorsement response matched the exact expected conflict. Proposal d941072e682ebc962e48d28ec84f0db9b378acdca6a878ed83a373a4a4434eab was not submitted; block/validation N/A.
+2. RegisterPublisher: existing transaction cfd593482a4a718c72d2cb279f6d4a3934cca594f0b9e440670357d8918da03e verified through the Lite Peer Gateway: block 7, VALID(0). Matching local publisher key confirmed; no duplicate registration submitted.
+3. SubmitPrice: initial ₹100.00 price committed: 0e095071d703f4533b664cc0194582000b35c6a8ad0477342b2f3f0f9723da5d, block 9, VALID(0). Later ₹91.00 and ₹85.00 price updates committed in blocks 16 and 18, VALID(0).
+4. Pledge: AttestHolding 10af4102b46ceae4ead04ce4d5589d314fe485766f89b9baa128cd2bd1214902 block 10 VALID(0); CreatePledge 201a88d06a3e239f8b2868388c00e55f7e18ba9b19751df5a6a51f3db1f046e9 block 11 VALID(0); ApprovePledge 5e211e23111ae18b18816384e74ce6d7e98a8ee6fcd1baad15c740a14365b227 block 12 VALID(0).
+5. Duplicate pledge rejection: 61688b729e9a351a9f258ef86825aa34ed3a3aed264465b1026523a2d04b19a9 rejected during endorsement with “conflict: insufficient available units (double encumbrance)”. Not submitted; no block validation code.
+6. Credit-line creation: CreateCreditLine e2219f7b0a5338e27e0fa5db9088eee4ddac90c8557685df2704bfb9fd2cc3d8 block 13 VALID(0); ActivateCreditLine 96e67c757173246ec895f25b1820b10328eecb02b7c7e0c1a19722a48d9e19ef block 14 VALID(0).
+7. Drawdown: ₹1,80,000 RecordDrawdown fd80c052955889be8b1b829f1b3744ac7c59b6236106f4d12d458b739bb5d243 block 15 VALID(0). The additional ₹500 drawdown abc3aa636b53e1c59e58700026c0c3b36cc70996db9725bbabf0e84a43825d60 block 17 VALID(0).
+8. Price-drop payment refusal: ₹30,000 RecordDrawdown 8a7967dfaa54990e600b2f96d9e7c053f427543460a43f23e3b3899a8585c85d rejected during endorsement with “invalid: exceeds available drawing power”. Not submitted; no block validation code. After the ₹85.00 update, further drawdown c50ad1fc2def8d81c170862be35ab75950347180a74ce380c46ce8c0ba9e2e1c was rejected with “conflict: line is in MARGIN_CALL”. Not submitted.
+9. Margin call: RevalueCreditLine 0527304c1c79801cd0190ae1379ab9d3768e8dd9cad4fa7347d8f811daacea34 committed in block 19, VALID(0).
+10. Repayment: RecordRepayment 116b7421953d653f0c8d4b081acbc75cd84893cb84f30398bdb72d99bee61b3c committed in block 20, VALID(0).
+
+Final read-only ledger verification on Org2 Lite Peer:
+- Credit line line-143016: ACTIVE, HEALTHY; sanctioned 20,000,000 cents; drawn 13,050,000 cents; drawing power 17,000,000 cents; available 3,950,000 cents; LTV 3,838 bps (38.38%).
+- Pledge p-143016: ENDORSED, linked to line-143016, 4,000,000,000 units.
+- Available units for pos-143016: 0.
+- MF-DEMO-EQ latest price: price payload returned with the final ₹85.00 submission (sequence 1796288420).
+
+The complete log contains transient jq parse errors in intermediate display-only GetCreditLine queries. The final read-only queries above succeeded after completion and confirm the expected healthy ledger state. No chaincode, channel, or deployment changes were made.
+
+Post-run script hardening: show_line now checks the query and JSON parse result and stops on failure instead of emitting a jq error and continuing. This change was syntax-checked; the completed demo was not rerun after this display-only change.
