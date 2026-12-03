@@ -262,7 +262,8 @@ Do the acts in the order below: the price falls in Act 3 and Act 4 change every 
 > liquidation record carries a key-level endorsement policy that needs both the lender's and the
 > custodian's organisations."
 
-**Click:** lender → **Record instruction**. Custodian → enter **Proceeds** → **Confirm redemption**.
+**Click:** lender → **Record instruction**. Custodian → in **Proceeds ₹** type **333334** (what the sale
+raised; the proposal's estimated value) → **Confirm redemption**. Kiran's LTV drops to 40%.
 
 > "The lender records the instruction. The custodian, who actually holds the gold, redeems it
 > outside the ledger and confirms the proceeds. The contract never sells anything itself; it

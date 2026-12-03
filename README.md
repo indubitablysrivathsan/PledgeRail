@@ -4,6 +4,20 @@ Real-time collateral management and secured UPI credit-line platform on a shared
 
 > Not production software. No claim of regulatory compliance, production-grade security or privacy is made. Read `GENERATION_REPORT.md` for what was and was not verified.
 
+## Demo and links
+
+| | |
+|---|---|
+| Demo video | [Google Drive folder](https://drive.google.com/drive/folders/1y4mW4nCs4YHmDpW6Ehft8LvFd8yz3GPi?usp=sharing) |
+| Live demo (mock ledger) | https://pledgerail-drunix.abhijith-sriram.in |
+| Live on DRUNIX (every write is a chaincode transaction) | https://pledgerail2.abhijith-sriram.in |
+| Presentation | [`docs/ASTRAS_Drunix_Hackathon.pptx`](docs/ASTRAS_Drunix_Hackathon.pptx) |
+| Repository | https://github.com/indubitablysrivathsan/PledgeRail |
+| Technical reference | [`docs/TECHNICAL.md`](docs/TECHNICAL.md) |
+| DRUNIX evidence | [`network/demo/evidence/`](network/demo/evidence/) and [`docs/DRUNIX_BENCHMARK.md`](docs/DRUNIX_BENCHMARK.md) |
+
+Sign in to either live site with any account under [Demo credentials](#demo-credentials) (password `Demo#Pass123`). The DRUNIX site shows a live network banner, block numbers on payment receipts, **Verify on DRUNIX** on credit lines and a **DRUNIX ledger** page.
+
 ## What it demonstrates
 Pledge → custodian endorsement → lender activates credit line → UPI drawdown (backend + ledger enforce drawing power) → price change → revaluation → margin call → cure (repay / add collateral) or partial liquidation → repayment releases collateral → portability to another lender.
 

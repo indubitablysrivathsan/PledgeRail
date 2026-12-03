@@ -67,7 +67,8 @@ Sign in as **lender@demo.pledgerail** → **Liquidations**.
 
 Sign in as **custodian@demo.pledgerail** → approve the same liquidation.
 
-Lender → **Record instruction**. Custodian → enter the sale proceeds → **Confirm redemption**.
+Lender → **Record instruction**. Custodian → type **333334** in **Proceeds ₹** (the rupees the sale
+raised; the proposal's estimated value) → **Confirm redemption**. Kiran's LTV drops to 40%.
   > "Only the minimum needed to restore a safe LTV is sold. It needs both the lender and the
   > custodian to approve, and the proceeds repay the loan."
 
