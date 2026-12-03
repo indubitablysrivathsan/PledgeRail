@@ -24,6 +24,33 @@ func MulDiv(a, b, c int64) int64 {
 	r := new(big.Int).Mul(big.NewInt(a), big.NewInt(b))
 	return r.Quo(r, big.NewInt(c)).Int64()
 }
+
+func ceilDiv(num, den *big.Int) *big.Int {
+	q, m := new(big.Int).QuoRem(num, den, new(big.Int))
+	if m.Sign() > 0 {
+		q.Add(q, big.NewInt(1))
+	}
+	return q
+}
+
+// MinLiquidationValue is the smallest sale value p (paise, sold at market and fully
+// applied to the loan) such that (D-p)/(M-p) <= safeBps: p >= (D*10000 - S*M)/(10000-S).
+func MinLiquidationValue(drawn, mv int64, safeBps int) int64 {
+	num := new(big.Int).Sub(new(big.Int).Mul(big.NewInt(drawn), big.NewInt(10000)), new(big.Int).Mul(big.NewInt(int64(safeBps)), big.NewInt(mv)))
+	if num.Sign() <= 0 {
+		return 0
+	}
+	return ceilDiv(num, big.NewInt(int64(10000-safeBps))).Int64()
+}
+
+// UnitsForValue returns ceil(value*ValueDivisor/price) micro-units.
+func UnitsForValue(value, price int64) int64 {
+	if price <= 0 || value <= 0 {
+		return 0
+	}
+	num := new(big.Int).Mul(big.NewInt(value), big.NewInt(ValueDivisor))
+	return ceilDiv(num, big.NewInt(price)).Int64()
+}
 func MarketValue(units, price int64) int64    { return MulDiv(units, price, ValueDivisor) }
 func Adjusted(mv int64, haircutBps int) int64 { return MulDiv(mv, int64(10000-haircutBps), 10000) }
 func Min(v ...int64) int64 {

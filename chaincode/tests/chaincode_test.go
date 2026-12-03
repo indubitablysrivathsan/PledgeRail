@@ -423,3 +423,23 @@ func TestLazyValuationOnRead(t *testing.T) {
 		t.Fatalf("expected lazy margin state %s, got %s (%v)", models.Call, st, err)
 	}
 }
+
+func TestMinSaleLiquidationEnforced(t *testing.T) {
+	e := setup(t)
+	e.activeLine(4000*U, 20_000_000)
+	_, _ = (creditline.Contract{}).RecordDrawdown(e.s.As("upi"), "l1", "k1", 18_000_000)
+	_ = e.price(80*P, time.Now().Add(time.Second))
+	_, _ = (margin.Contract{}).RevalueCreditLine(e.s.As("plat"), "l1")
+
+	lq := liquidation.Contract{}
+	// Attempting to liquidate the entire 4000-unit holding must be rejected.
+	if err := lq.InitiateLiquidation(e.s.As("lendA"), models.Liquidation{ID: "q-all", LineID: "l1", PledgeID: "p1", Units: 4000 * U}); !is(err, access.ErrInvalid) {
+		t.Fatalf("expected ErrInvalid for over-liquidation, got %v", err)
+	}
+	// Minimum sale for drawn=18M, mv=32M, safe=4000bps at ₹80 is ~1083.33 units (1_083_333_375 micro-units).
+	minVal := models.MinLiquidationValue(18_000_000, 32_000_000, models.DefaultRiskParams().SafeBps)
+	minUnits := models.UnitsForValue(minVal, 80*P)
+	if err := lq.InitiateLiquidation(e.s.As("lendA"), models.Liquidation{ID: "q-min", LineID: "l1", PledgeID: "p1", Units: minUnits}); err != nil {
+		t.Fatalf("expected min-sale proposal to succeed, got %v", err)
+	}
+}

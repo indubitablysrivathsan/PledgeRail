@@ -31,7 +31,7 @@ func load(s access.Stub, id string) (*models.Liquidation, *models.CreditLine, *m
 	return q, l, p, err
 }
 
-func (Contract) InitiateLiquidation(s access.Stub, q models.Liquidation) error {
+func (c Contract) InitiateLiquidation(s access.Stub, q models.Liquidation) error {
 	if _, err := access.Caller(s, "LENDER"); err != nil {
 		if _, err2 := access.Caller(s, "NETWORK_OPERATOR"); err2 != nil {
 			return err
@@ -50,6 +50,15 @@ func (Contract) InitiateLiquidation(s access.Stub, q models.Liquidation) error {
 	}
 	if q.Units <= 0 || q.Units > p.Units {
 		return access.ErrInvalid
+	}
+	px, err := access.Get[models.PriceAttestation](s, models.Key("price", p.AssetID))
+	if err != nil || px.Price <= 0 {
+		return fmt.Errorf("%w: no attested price for asset %s", access.ErrInvalid, p.AssetID)
+	}
+	minVal := models.MinLiquidationValue(l.Drawn, l.TotalMV, c.rp().SafeBps)
+	maxUnits := models.Min(models.UnitsForValue(minVal, px.Price), p.Units)
+	if q.Units > maxUnits {
+		return fmt.Errorf("%w: units %d exceed minimum sale %d needed to restore safe LTV", access.ErrInvalid, q.Units, maxUnits)
 	}
 	q.Status, q.LenderOK, q.CustodianOK = "PROPOSED", false, false
 	return access.Put(s, models.Key("liq", q.ID), q)
